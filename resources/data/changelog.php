@@ -12,6 +12,17 @@
 
 return [
     [
+        'date'    => '2026-12-17',
+        'title'   => 'Persiapan memulai tahun ajaran baru dari nol',
+        'commit'  => '11b856e',
+        'sections' => [
+            'Data' => [
+                'Data mahasiswa, prospek, serta komisi, klik, dan konversi afiliator dapat dikosongkan untuk memulai dari nol.',
+                'Akun afiliator, kode referral, rekening, akun staf, prodi, dan biaya tetap tersimpan.',
+            ],
+        ],
+    ],
+    [
         'date'    => '2026-11-18',
         'title'   => 'Hasil event, filter langsung, dan tampilan admin yang lebih seragam',
         'commit'  => '5dd920f',
