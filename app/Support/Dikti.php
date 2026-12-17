@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Prospect;
 use App\Models\Registration;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -57,6 +58,12 @@ class Dikti
         '15' => 'Rp 5.000.000 - Rp 20.000.000', '16' => 'Lebih dari Rp 20.000.000',
     ];
 
+    /** Negara lain: kodenya belum diketahui sampai admin mengisinya dari data referensi Neo Feeder. */
+    public const FOREIGN = 'WNA';
+
+    /** Kewarganegaraan yang bisa dipilih mahasiswa. Admin boleh mengisi kode negara dua huruf lainnya. */
+    public const NATIONALITY = ['ID' => 'Indonesia', self::FOREIGN => 'Negara lain'];
+
     /** Jalur masuk Neo Feeder untuk jalur pendaftaran di sistem ini. */
     public const ADMISSION_PATH_CODES = ['umum' => '12', 'prestasi' => '4', 'tahfidz' => '12'];
 
@@ -100,7 +107,7 @@ class Dikti
                 'religion'    => ['label' => 'Agama', 'type' => 'select', 'options' => array_combine(array_keys(self::RELIGION_CODES), array_keys(self::RELIGION_CODES)), 'required' => true],
                 'nisn'        => ['label' => 'NISN (10 digit)', 'type' => 'digits', 'max' => 10, 'exact' => true, 'required' => true],
                 'npwp'        => ['label' => 'NPWP (16 digit, bila ada)', 'type' => 'digits', 'max' => 16, 'exact' => true],
-                'nationality' => ['label' => 'Kewarganegaraan (kode negara, Indonesia = ID)', 'type' => 'text', 'max' => 3, 'required' => true],
+                'nationality' => ['label' => 'Kewarganegaraan', 'type' => 'select', 'options' => self::NATIONALITY, 'required' => true],
             ]],
             'alamat' => ['title' => 'Alamat tempat tinggal', 'fields' => [
                 'street'         => ['label' => 'Jalan', 'type' => 'text', 'max' => 191],
@@ -159,6 +166,10 @@ class Dikti
                 default  => ['nullable', 'string', 'max:' . ($field['max'] ?? 191)],
             };
 
+            if ($key === 'nationality' && $admin) {
+                $rules[$key] = ['nullable', 'regex:/^([A-Za-z]{2}|' . self::FOREIGN . ')$/'];
+            }
+
             if ((!empty($field['required']) || $key === 'father_name') && self::filled($registration, $key)) {
                 $rules[$key][0] = 'required';
             }
@@ -186,6 +197,11 @@ class Dikti
             $value = $validated[$key];
             if ($key === 'nationality' && $value !== null) {
                 $value = strtoupper($value);
+
+                // Mahasiswa menyimpan ulang "Negara lain": kode negara dari admin tidak ditimpa.
+                if ($value === self::FOREIGN && self::studentValue($registration, $key) === self::FOREIGN) {
+                    continue;
+                }
             }
 
             if ((string) self::value($registration, $key) !== (string) $value) {
@@ -232,6 +248,14 @@ class Dikti
         }
 
         return $value;
+    }
+
+    /** Seperti value(), tetapi kode negara asing dari admin tampil sebagai pilihan "Negara lain". */
+    public static function studentValue(Registration $registration, string $key): mixed
+    {
+        $value = self::value($registration, $key);
+
+        return $key === 'nationality' && $value !== 'ID' && self::filled($registration, $key) ? self::FOREIGN : $value;
     }
 
     /** Isian wajib yang masih kosong dan menjadi tugas pendaftar. @return array<string, string> kunci => label */
@@ -305,6 +329,8 @@ class Dikti
                 $q->orWhereNull($key);
                 if ($key === 'religion') {
                     $q->orWhereNotIn($key, array_keys(self::RELIGION_CODES));
+                } elseif ($key === 'nationality') {
+                    $q->orWhereRaw("nationality NOT REGEXP '^[A-Za-z]{2}$'");
                 } elseif ($key !== 'kps_recipient') {
                     $q->orWhere($key, '');
                 }
@@ -358,7 +384,7 @@ class Dikti
                 (string) $r->nisn,
                 self::ADMISSION_PATH_CODES[$r->admission_path] ?? '12',
                 (string) $r->npwp,
-                (string) ($r->nationality ?: 'ID'),
+                self::filled($r, 'nationality') ? strtoupper($r->nationality) : '',
                 '1',
                 $date($period?->study_start_date),
                 (string) $period?->start_semester,
@@ -372,7 +398,8 @@ class Dikti
                 (string) $r->residence_type,
                 (string) $r->transportation,
                 (string) $r->home_phone,
-                (string) $r->phone,
+                // Angka saja. Nomor di luar pola seluler Indonesia cukup dibuang tanda bacanya.
+                Prospect::normalizePhone($r->phone) ?? preg_replace('/\D+/', '', (string) $r->phone),
                 (string) $r->user?->email,
                 $r->kps_recipient === null ? '' : ($r->kps_recipient ? '1' : '0'),
                 (string) $r->kps_number,
@@ -410,6 +437,7 @@ class Dikti
         return match ($key) {
             'kps_recipient' => $value !== null,
             'religion'      => isset(self::RELIGION_CODES[$value]),
+            'nationality'   => preg_match('/^[A-Za-z]{2}$/', (string) $value) === 1,
             default         => filled($value),
         };
     }

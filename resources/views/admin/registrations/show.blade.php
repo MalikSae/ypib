@@ -178,7 +178,7 @@
 
         {{-- Card 3.5: Data Dikti (Neo Feeder) --}}
         @php $diktiMissing = \App\Support\Dikti::missing($registration); @endphp
-        <div style="border-radius:16px;padding:24px;" class="bg-white border-neutral-200">
+        <x-card class="p-6">
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                 <div class="min-w-0">
                     <div class="text-sm font-semibold text-neutral-900">Data Dikti</div>
@@ -191,7 +191,7 @@
                     <x-button :href="route('admin.registrations.dikti.pdf', $registration->id)" color="neutral" variant="outline" size="sm">Unduh PDF</x-button>
                 </div>
             </div>
-        </div>
+        </x-card>
 
         {{-- Card 4: Bukti Pembayaran --}}
         <div style="border-radius:16px;padding:24px;" class="bg-white border-neutral-200">

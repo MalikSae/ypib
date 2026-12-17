@@ -40,15 +40,17 @@
                             @php $value = old($key, Dikti::value($registration, $key)); @endphp
                             <div>
                                 <x-input-label :for="$key" :value="$field['label']" :required="!empty($field['required'])" />
-                                @if($field['type'] === 'select')
+                                @if($field['type'] === 'select' && $key !== 'nationality')
                                     <x-select-menu :id="$key" :name="$key" :options="['' => 'Belum diisi'] + $field['options']" :value="$value" :error="$errors->has($key)" />
                                 @elseif($field['type'] === 'date')
                                     <x-text-input type="date" :id="$key" :name="$key" :value="$value" :error="$errors->has($key)" />
                                 @else
-                                    <x-text-input type="text" :id="$key" :name="$key" :value="$value" :maxlength="$field['max']"
+                                    <x-text-input type="text" :id="$key" :name="$key" :value="$value" :maxlength="$field['max'] ?? 3"
                                                   :inputmode="$field['type'] === 'digits' ? 'numeric' : 'text'" :error="$errors->has($key)" />
                                 @endif
-                                @if($key === 'district_code')
+                                @if($key === 'nationality')
+                                    <p class="mt-1.5 text-xs text-neutral-500">Kode negara dua huruf dari data referensi Neo Feeder. Indonesia = ID. WNA berarti kodenya belum diisi.</p>
+                                @elseif($key === 'district_code')
                                     <p class="mt-1.5 text-xs text-neutral-500">Bila kosong, diekspor sebagai 000000.</p>
                                 @endif
                                 <x-input-error :messages="$errors->get($key)" />

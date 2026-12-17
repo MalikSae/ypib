@@ -68,6 +68,43 @@ class DiktiDataTest extends TestCase
         $this->post(route('registration.complete-data.update', 'tidak-ada'))->assertNotFound();
     }
 
+    public function test_nationality_is_a_choice_and_admin_fills_foreign_codes(): void
+    {
+        [$student, $registration] = $this->student('daftar_ulang_selesai');
+        $asStudent = fn (string $value) => $this->actingAs($student)
+            ->post(route('registration.complete-data.update', 'pribadi'), ['religion' => 'Islam', 'nisn' => '1234567890', 'nationality' => $value]);
+        $asAdmin = fn (string $value) => $this->actingAs($this->makeUser('admin'))
+            ->post(route('admin.registrations.dikti.update', [$registration->id, 'pribadi']), ['religion' => 'Islam', 'nisn' => '1234567890', 'nationality' => $value]);
+        $exported = fn () => array_combine(Dikti::HEADINGS, Dikti::row($registration->fresh()))['Kewarganegaraan'];
+
+        foreach (['WNI', 'MY', '-'] as $invalid) {
+            $asStudent($invalid)->assertSessionHasErrors('nationality');
+        }
+        $this->assertSame('ID', $exported());
+
+        $asStudent('WNA')->assertSessionHasNoErrors();
+        $this->assertSame('', $exported());
+        $this->assertContains('Kewarganegaraan', Dikti::missing($registration->fresh()));
+
+        $asAdmin('1')->assertSessionHasErrors('nationality');
+        $asAdmin('my')->assertSessionHasNoErrors();
+        $this->assertSame('MY', $exported());
+
+        // Mahasiswa menyimpan ulang bagian yang sama: kode dari admin tetap.
+        $asStudent('WNA')->assertSessionHasNoErrors();
+        $this->assertSame('MY', $exported());
+        $asStudent('ID');
+        $this->assertSame('ID', $exported());
+    }
+
+    public function test_export_writes_phone_as_digits(): void
+    {
+        $phone = fn (string $raw) => array_combine(Dikti::HEADINGS, Dikti::row($this->registration(null, 'daftar_ulang_selesai', ['phone' => $raw])))['No HP'];
+
+        $this->assertSame('08123456789', $phone('+62 812-3456-789'));
+        $this->assertSame('0233284098', $phone('(0233) 284098'));
+    }
+
     public function test_admin_edits_for_the_student_and_downloads_pdf(): void
     {
         [$student, $registration] = $this->student('daftar_ulang_selesai');
@@ -93,6 +130,7 @@ class DiktiDataTest extends TestCase
         $this->readyPeriod();
         $variants = [[], ['nim' => null], ['village' => ''], ['kps_recipient' => null], ['religion' => 'Katholik'],
             ['nisn' => null], ['mother_name' => ''], ['registration_fee_paid' => 0], ['nationality' => null],
+            ['nationality' => 'WNI'], ['nationality' => 'WNA'],
             ['first_choice_program_id' => $this->program(['kode_prodi' => null])->id]];
 
         foreach ($variants as $i => $extra) {

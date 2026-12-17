@@ -78,7 +78,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         @foreach($section['fields'] as $key => $field)
                             @continue(!empty($field['admin']))
-                            @php $value = old($key, Dikti::value($registration, $key)); @endphp
+                            @php $value = old($key, Dikti::studentValue($registration, $key)); @endphp
                             <div>
                                 <label for="{{ $key }}" class="block text-sm font-medium text-neutral-700">
                                     {{ $field['label'] }}@if(!empty($field['required'])) <span class="text-error-600">*</span>@endif

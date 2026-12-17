@@ -86,13 +86,14 @@
 
     <div class="signature">
         <p>Majalengka, {{ now()->locale('id')->translatedFormat('d F Y') }}<br>Ketua Panitia PMB</p>
+        {{-- Bila nama dicetak terpisah, stempel menimpa jabatan dan nama seperti cap basah. Gambar bawaan lama sudah memuat nama. --}}
         @if($stempelPath)
-            <img src="{{ $stempelPath }}" style="max-width:180px; max-height:90px; margin: 4px 0 0 -10px;">
+            <img src="{{ $stempelPath }}" style="{{ $namaKetua ? 'max-width:230px; max-height:115px; margin: -18px 0 0 -34px;' : 'max-width:180px; max-height:90px; margin: 4px 0 0 -10px;' }}">
         @elseif($namaKetua)
             <div style="height:70px;"></div>
         @endif
         @if($namaKetua)
-            <div style="font-weight:bold; margin-top:-8px;">{{ $namaKetua }}</div>
+            <div style="font-weight:bold; margin-top:{{ $stempelPath ? '-30px' : '0' }};">{{ $namaKetua }}</div>
         @endif
     </div>
 </div>
