@@ -74,6 +74,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/pendaftaran/dokumen/upload', [RegistrationController::class, 'uploadDocumentFile'])->name('registration.upload-document-file');
     Route::get('/pendaftaran/detail', [RegistrationController::class, 'detail'])->name('registration.detail');
     Route::post('/pendaftaran/detail/update', [RegistrationController::class, 'updateDetail'])->name('registration.detail.update');
+    Route::get('/pendaftaran/lengkapi-data', [\App\Http\Controllers\CompleteDataController::class, 'edit'])->name('registration.complete-data');
+    Route::post('/pendaftaran/lengkapi-data/{section}', [\App\Http\Controllers\CompleteDataController::class, 'update'])->name('registration.complete-data.update');
     Route::get('/pendaftaran/cetak', [RegistrationController::class, 'downloadPdf'])->name('registration.pdf');
     Route::get('/pendaftaran/surat-kelulusan', [RegistrationController::class, 'downloadSkl'])->name('registration.skl');
     Route::get('/pendaftaran/e-ktm/download', [RegistrationController::class, 'downloadEktm'])->name('registration.ektm');
@@ -175,6 +177,10 @@ Route::prefix('admin')
         Route::prefix('pendaftar')->name('registrations.')->group(function () {
             Route::get('/', [AdminRegistrationController::class, 'index'])->name('index');
             Route::get('/export', [AdminRegistrationController::class, 'export'])->name('export');
+            Route::get('/export-neo-feeder', [\App\Http\Controllers\Admin\DiktiDataController::class, 'export'])->name('dikti.export');
+            Route::get('/{id}/data-dikti', [\App\Http\Controllers\Admin\DiktiDataController::class, 'edit'])->whereNumber('id')->name('dikti.edit');
+            Route::post('/{id}/data-dikti/{section}', [\App\Http\Controllers\Admin\DiktiDataController::class, 'update'])->whereNumber('id')->name('dikti.update');
+            Route::get('/{id}/data-dikti/pdf', [\App\Http\Controllers\Admin\DiktiDataController::class, 'pdf'])->whereNumber('id')->name('dikti.pdf');
             Route::get('/rekap', [AdminRegistrationController::class, 'recap'])->name('recap');
             Route::get('/rekap/export', [AdminRegistrationController::class, 'exportRecap'])->name('recap.export');
             Route::get('/sampah', [AdminRegistrationController::class, 'trash'])->name('trash');

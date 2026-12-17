@@ -6,6 +6,7 @@ use App\Models\Program;
 use App\Models\Registration;
 use App\Models\Scopes\CampusScope;
 use App\Support\AdminPeriod;
+use App\Support\Dikti;
 use Illuminate\Support\Facades\DB;
 use App\Livewire\Concerns\AuthorizesAccess;
 use Livewire\Attributes\Url;
@@ -26,6 +27,10 @@ class RegistrationList extends Component
     #[Url(except: '')]
     public string $prodi = '';
 
+    /** Kelengkapan data Dikti mahasiswa yang daftar ulangnya selesai: lengkap atau belum. */
+    #[Url(except: '')]
+    public string $kelengkapan = '';
+
     public function boot(): void
     {
         $this->authorizeStaff();
@@ -33,17 +38,18 @@ class RegistrationList extends Component
 
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'status', 'prodi'], true)) {
+        if (in_array($property, ['search', 'status', 'prodi', 'kelengkapan'], true)) {
             $this->resetPage();
         }
     }
 
-    /** Hapus semua filter: cari, status, dan prodi. */
+    /** Hapus semua filter: cari, status, prodi, dan kelengkapan data. */
     public function clearFilters(): void
     {
         $this->search = '';
         $this->status = '';
         $this->prodi = '';
+        $this->kelengkapan = '';
         $this->resetPage();
     }
 
@@ -58,6 +64,7 @@ class RegistrationList extends Component
                 ->orWhere('full_name', 'like', "%{$term}%")))
             ->when(array_key_exists($this->status, Registration::STATUS_LABELS), fn ($q) => $q->where('status', $this->status))
             ->when(ctype_digit($this->prodi), fn ($q) => $q->where('first_choice_program_id', (int) $this->prodi))
+            ->when(in_array($this->kelengkapan, ['lengkap', 'belum'], true), fn ($q) => Dikti::whereComplete($q, $this->kelengkapan === 'lengkap'))
             ->latest()
             ->paginate(20);
 
@@ -77,7 +84,7 @@ class RegistrationList extends Component
             'totalRegistrations' => array_sum($statusCounts),
             'programs'           => Program::where('is_active', true)->pluck('name', 'id')->all(),
             'duplicateNiks'      => $duplicateNiks,
-            'hasFilters'         => $term !== '' || $this->prodi !== '' || $this->status !== '',
+            'hasFilters'         => $term !== '' || $this->prodi !== '' || $this->status !== '' || $this->kelengkapan !== '',
         ]);
     }
 }

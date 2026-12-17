@@ -20,13 +20,15 @@ class RegistrationExport extends SafeValueBinder implements FromCollection, With
     protected $status;
     protected $periodId;
     protected $search;
+    protected $completeness;
 
-    public function __construct($prodiId = null, $status = null, $periodId = null, $search = null)
+    public function __construct($prodiId = null, $status = null, $periodId = null, $search = null, $completeness = null)
     {
         $this->prodiId = $prodiId;
         $this->status = $status;
         $this->periodId = $periodId;
         $this->search = $search;
+        $this->completeness = $completeness;
     }
 
     /** Query terfilter tanpa urutan; dipakai collection() dan ekspor CSV streaming. */
@@ -42,6 +44,9 @@ class RegistrationExport extends SafeValueBinder implements FromCollection, With
         }
         if ($this->status) {
             $query->where('status', $this->status);
+        }
+        if ($this->completeness) {
+            \App\Support\Dikti::whereComplete($query, $this->completeness === 'lengkap');
         }
         if ($this->search) {
             // Sama dengan pencarian di daftar pendaftar: nama atau nomor pendaftaran.

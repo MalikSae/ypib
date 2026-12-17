@@ -83,6 +83,27 @@
             </div>
 
             <div class="mb-8">
+                <label class="block text-sm font-semibold text-neutral-900 mb-3">Data untuk Neo Feeder</label>
+                <div class="md:p-6 md:bg-neutral-50 md:rounded-lg md:border md:border-neutral-200 space-y-5">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <x-input-label for="study_start_date" value="Tanggal Masuk Kuliah" />
+                            <x-text-input type="date" id="study_start_date" name="study_start_date"
+                                          :value="old('study_start_date', optional($period->study_start_date)->format('Y-m-d'))" :error="$errors->has('study_start_date')" />
+                            <x-input-error :messages="$errors->get('study_start_date')" />
+                        </div>
+                        <div>
+                            <x-input-label for="start_semester" value="Mulai Semester" />
+                            <x-text-input type="text" inputmode="numeric" maxlength="5" id="start_semester" name="start_semester"
+                                          :value="old('start_semester', $period->start_semester)" placeholder="Cth: 20271" :error="$errors->has('start_semester')" />
+                            <p class="mt-1.5 text-xs text-neutral-500">Tahun diikuti 1 (ganjil), 2 (genap), atau 3 (pendek).</p>
+                            <x-input-error :messages="$errors->get('start_semester')" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-8">
                 <label class="block text-sm font-semibold text-neutral-900 mb-3">Rekening Pembayaran Kampus</label>
                 <div class="md:p-6 md:bg-neutral-50 md:rounded-lg md:border md:border-neutral-200 space-y-5">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

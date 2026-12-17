@@ -29,6 +29,7 @@ menunggu_pembayaran → menunggu_konfirmasi → terdaftar
   → menunggu_interview (otomatis setelah submit tes tulis)
   → diterima / ditolak (via Panitia PMB scan QR di /panitia)
   → menunggu_konfirmasi_daftar_ulang → daftar_ulang_selesai
+  → [Lengkapi Data (Neo Feeder/Dikti) di /pendaftaran/lengkapi-data: dibuka setelah daftar_ulang_selesai, boleh dicicil, BUKAN status baru. Isian, kode, kelengkapan, dan kolom ekspor: app/Support/Dikti.php]
 ```
 
 Sistem dokumen tunggal lama (`document_proof`, `menunggu_review_berkas`, `perlu_revisi_berkas`, method `updateStatus()`) SUDAH DIHAPUS TOTAL dari kode. Kolom `document_proof` di database dibiarkan sebagai arsip historis saja, TIDAK dibaca kode manapun lagi. JANGAN bangun ulang sistem lama ini.

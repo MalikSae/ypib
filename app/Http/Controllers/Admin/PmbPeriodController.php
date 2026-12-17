@@ -230,6 +230,8 @@ class PmbPeriodController extends Controller
             'university_bank_account'      => $source->university_bank_account,
             'university_bank_account_name' => $source->university_bank_account_name,
             'admin_whatsapp'               => $source->admin_whatsapp,
+            'study_start_date'             => $source->study_start_date?->copy()->addYear()->toDateString(),
+            'start_semester'               => $source->start_semester ? (string) ((int) $source->start_semester + 10) : null,
             'status'                       => PmbPeriod::STATUS_DRAFT,
         ]);
 
@@ -283,6 +285,9 @@ class PmbPeriodController extends Controller
             'university_bank_account'      => 'nullable|string|max:255',
             'university_bank_account_name' => 'nullable|string|max:255',
             'admin_whatsapp'               => 'nullable|string|max:20',
+            // Dipakai ekspor Neo Feeder. Semester: tahun ditambah 1 (ganjil), 2 (genap), atau 3 (pendek).
+            'study_start_date'             => 'nullable|date',
+            'start_semester'               => ['nullable', 'regex:/^20[0-9]{2}[123]$/'],
         ];
     }
 

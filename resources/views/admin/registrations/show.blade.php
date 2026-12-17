@@ -176,6 +176,23 @@
             </div>
         </div>
 
+        {{-- Card 3.5: Data Dikti (Neo Feeder) --}}
+        @php $diktiMissing = \App\Support\Dikti::missing($registration); @endphp
+        <div style="border-radius:16px;padding:24px;" class="bg-white border-neutral-200">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="text-sm font-semibold text-neutral-900">Data Dikti</div>
+                    <p class="mt-1 text-sm text-neutral-600">
+                        {{ $diktiMissing ? count($diktiMissing) . ' isian wajib belum terisi: ' . implode(', ', $diktiMissing) . '.' : 'Semua isian wajib Neo Feeder sudah terisi.' }}
+                    </p>
+                </div>
+                <div class="flex gap-2 shrink-0">
+                    <x-button :href="route('admin.registrations.dikti.edit', $registration->id)" color="neutral" variant="outline" size="sm">Edit data Dikti</x-button>
+                    <x-button :href="route('admin.registrations.dikti.pdf', $registration->id)" color="neutral" variant="outline" size="sm">Unduh PDF</x-button>
+                </div>
+            </div>
+        </div>
+
         {{-- Card 4: Bukti Pembayaran --}}
         <div style="border-radius:16px;padding:24px;" class="bg-white border-neutral-200">
             <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:16px;" class="text-neutral-400">

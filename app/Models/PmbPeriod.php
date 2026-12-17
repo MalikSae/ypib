@@ -28,6 +28,8 @@ class PmbPeriod extends Model
         'university_bank_account',
         'university_bank_account_name',
         'admin_whatsapp',
+        'study_start_date',
+        'start_semester',
     ];
 
     protected $casts = [
@@ -38,6 +40,7 @@ class PmbPeriod extends Model
         'is_active'                => 'boolean',
         'published_at'             => 'datetime',
         'archived_at'              => 'datetime',
+        'study_start_date'         => 'date',
     ];
 
     /**

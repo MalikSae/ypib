@@ -836,13 +836,14 @@ class RegistrationController extends Controller
 
     public function export(Request $request)
     {
-        $request->validate(['format' => 'nullable|in:xlsx,csv']);
+        $request->validate(['format' => 'nullable|in:xlsx,csv', 'kelengkapan' => 'nullable|in:lengkap,belum']);
 
         $export = new \App\Exports\RegistrationExport(
             $request->query('prodi'),
             $request->query('status'),
             \App\Support\AdminPeriod::id(),
-            $request->query('search')
+            $request->query('search'),
+            $request->query('kelengkapan')
         );
         $stamp = date('Ymd_His');
 

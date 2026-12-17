@@ -51,6 +51,10 @@ class Registration extends Model
 
     protected $casts = [
         'birth_date' => 'date',
+        'father_birth_date' => 'date',
+        'mother_birth_date' => 'date',
+        'guardian_birth_date' => 'date',
+        'kps_recipient' => 'boolean',
     ];
 
     const DEFAULT_EDUCATION_LEVEL = 'sma_smk_ma';
@@ -483,6 +487,19 @@ class Registration extends Model
                 'description' => 'Selamat, Anda resmi menjadi mahasiswa YPIB Majalengka!',
                 'action_url' => null,
                 'action_label' => null
+            ];
+
+            // TAHAP 9 - Lengkapi Data (Neo Feeder). Boleh dicicil dan tidak menahan apa pun.
+            [$filled, $total] = \App\Support\Dikti::progress($this);
+            $stages[] = [
+                'number' => 9,
+                'label' => 'Lengkapi Data',
+                'state' => $filled === $total ? 'completed' : 'active',
+                'description' => $filled === $total
+                    ? 'Semua isian wajib untuk pelaporan ke Dikti sudah terisi.'
+                    : "Lengkapi data untuk pelaporan ke Dikti. Boleh dicicil. {$filled} dari {$total} isian wajib terisi.",
+                'action_url' => route('registration.complete-data'),
+                'action_label' => $filled === $total ? 'Lihat Data' : 'Lengkapi Data',
             ];
         }
 

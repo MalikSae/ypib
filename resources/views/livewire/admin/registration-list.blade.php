@@ -8,7 +8,7 @@
 
     {{-- Cari selalu tampil. Status dan prodi: di mobile di balik tombol Filter. Semua langsung menyaring. --}}
     <div class="px-4 md:px-5 pt-4 md:pt-5 pb-4 border-b border-neutral-100"
-         x-data="{ open: window.matchMedia('(min-width: 768px)').matches || {{ $status !== '' || $prodi !== '' ? 'true' : 'false' }} }"
+         x-data="{ open: window.matchMedia('(min-width: 768px)').matches || {{ $status !== '' || $prodi !== '' || $kelengkapan !== '' ? 'true' : 'false' }} }"
          x-on:resize.window="if (window.innerWidth >= 768) open = true">
         <div class="flex flex-col md:flex-row md:flex-wrap md:items-center gap-3">
             <div class="relative flex-1 md:min-w-[16rem]">
@@ -32,12 +32,15 @@
                 <x-select-menu filter id="filter_prodi" class="w-full md:w-56" aria-label="Filter program studi"
                                wire:model.live="prodi" :value="$prodi"
                                :options="['' => 'Semua program studi'] + $programs" />
+                <x-select-menu filter id="filter_kelengkapan" class="w-full md:w-56" aria-label="Filter kelengkapan data Dikti"
+                               wire:model.live="kelengkapan" :value="$kelengkapan"
+                               :options="['' => 'Semua data Dikti', 'belum' => 'Data Dikti belum lengkap', 'lengkap' => 'Data Dikti lengkap']" />
             </div>
 
-            <div class="flex gap-3">
+            <div class="flex gap-3 md:ml-auto">
                 {{-- Ekspor tetap form biasa (hasilnya file) dan memakai filter yang sedang aktif. --}}
                 <form method="GET" action="{{ route('admin.registrations.export') }}" class="flex-1 md:flex-none">
-                    @foreach(['prodi' => $prodi, 'status' => $status, 'search' => trim($search)] as $filter => $filterValue)
+                    @foreach(['prodi' => $prodi, 'status' => $status, 'kelengkapan' => $kelengkapan, 'search' => trim($search)] as $filter => $filterValue)
                         @if($filterValue !== '')
                             <input type="hidden" name="{{ $filter }}" value="{{ $filterValue }}">
                         @endif
@@ -52,6 +55,9 @@
                             <button type="submit" class="w-full text-left px-4 min-h-11 text-sm text-neutral-700 hover:bg-neutral-50 focus:outline-none focus-visible:bg-neutral-50">Excel (.xlsx)</button>
                             <button type="submit" name="format" value="csv" class="w-full text-left px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:outline-none focus-visible:bg-neutral-50">
                                 CSV <span class="block text-xs text-neutral-500">Untuk data besar (ribuan baris)</span>
+                            </button>
+                            <button type="submit" formaction="{{ route('admin.registrations.dikti.export') }}" class="w-full text-left px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:outline-none focus-visible:bg-neutral-50">
+                                Excel Neo Feeder <span class="block text-xs text-neutral-500">Hanya yang daftar ulangnya selesai</span>
                             </button>
                         </div>
                     </div>
