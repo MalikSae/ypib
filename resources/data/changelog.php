@@ -13,6 +13,25 @@
 return [
     [
         'date'    => '2026-12-17',
+        'title'   => 'Lengkapi Data untuk pelaporan ke Dikti',
+        'commit'  => '65bcc0f',
+        'sections' => [
+            'Mahasiswa' => [
+                'Tahap baru "Lengkapi Data" muncul setelah daftar ulang selesai: alamat rinci, KPS, serta data ayah, ibu, dan wali.',
+                'Isian boleh dicicil dan disimpan per bagian. Jumlah isian wajib yang sudah terisi selalu terlihat.',
+            ],
+            'Pendaftar' => [
+                'Menu Ekspor punya pilihan Excel Neo Feeder dengan susunan kolom sesuai format Dikti, ditambah kolom Kekurangan.',
+                'Filter baru untuk melihat mahasiswa yang data Dikti-nya lengkap atau belum lengkap.',
+                'Admin bisa mengisi data Dikti atas nama mahasiswa dan mengunduh PDF semua isiannya dari halaman detail.',
+            ],
+            'Periode' => [
+                'Isian baru Tanggal Masuk Kuliah dan Mulai Semester, dipakai di Excel Neo Feeder.',
+            ],
+        ],
+    ],
+    [
+        'date'    => '2026-12-17',
         'title'   => 'NIM diisi manual oleh admin',
         'commit'  => '1bb2b3c',
         'sections' => [
