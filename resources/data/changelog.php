@@ -13,6 +13,20 @@
 return [
     [
         'date'    => '2026-12-17',
+        'title'   => 'Perbaikan data Dikti dan posisi stempel',
+        'commit'  => 'b130e21',
+        'sections' => [
+            'Data Dikti' => [
+                'Kewarganegaraan menjadi pilihan Indonesia atau Negara lain. Untuk negara lain, admin mengisi kode negaranya.',
+                'No HP di Excel Neo Feeder ditulis angka saja, tanpa spasi, tanda hubung, atau +62.',
+            ],
+            'Surat kelulusan' => [
+                'Stempel dan tanda tangan tampil lebih besar dan menimpa nama Ketua PMB seperti cap basah.',
+            ],
+        ],
+    ],
+    [
+        'date'    => '2026-12-17',
         'title'   => 'Stempel dan tanda tangan Ketua PMB per periode',
         'commit'  => 'e3c40b1',
         'sections' => [
