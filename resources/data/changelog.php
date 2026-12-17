@@ -13,6 +13,17 @@
 return [
     [
         'date'    => '2026-12-17',
+        'title'   => 'Stempel dan tanda tangan Ketua PMB per periode',
+        'commit'  => 'e3c40b1',
+        'sections' => [
+            'Periode' => [
+                'Form periode punya isian nama Ketua PMB serta unggah gambar stempel dan tanda tangan (satu PNG transparan).',
+                'Surat kelulusan memakai nama dan gambar dari periode pendaftarannya. Saat periode disalin, keduanya ikut tersalin.',
+            ],
+        ],
+    ],
+    [
+        'date'    => '2026-12-17',
         'title'   => 'Lengkapi Data untuk pelaporan ke Dikti',
         'commit'  => '65bcc0f',
         'sections' => [
