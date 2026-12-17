@@ -13,6 +13,21 @@
 return [
     [
         'date'    => '2026-12-17',
+        'title'   => 'NIM diisi manual oleh admin',
+        'commit'  => '1bb2b3c',
+        'sections' => [
+            'Pendaftar' => [
+                'NIM tidak lagi dibuat otomatis saat daftar ulang selesai. Admin mengisinya di Edit Data pendaftar, dan boleh dikosongkan.',
+                'Daftar ulang bisa diselesaikan tanpa NIM dan tanpa Kode Prodi.',
+                'e-KTM baru bisa diunduh setelah NIM diisi.',
+            ],
+            'Periode' => [
+                'Isian Nomor Urut NIM Pertama dihapus dari form periode.',
+            ],
+        ],
+    ],
+    [
+        'date'    => '2026-12-17',
         'title'   => 'Persiapan memulai tahun ajaran baru dari nol',
         'commit'  => '11b856e',
         'sections' => [
