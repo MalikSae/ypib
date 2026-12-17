@@ -62,7 +62,7 @@ class RePaymentsTest extends TestCase
         $this->assertSame('menunggu_konfirmasi_daftar_ulang', $registration->fresh()->status);
     }
 
-    public function test_admin_verifies_with_corrected_amount_and_nim_issues_at_minimum(): void
+    public function test_admin_verifies_with_corrected_amount_and_completes_at_minimum(): void
     {
         Storage::fake('local');
         $admin = $this->makeUser('admin');

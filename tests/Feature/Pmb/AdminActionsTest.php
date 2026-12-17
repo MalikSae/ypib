@@ -115,6 +115,7 @@ class AdminActionsTest extends TestCase
 
         $this->actingAs($admin)->post($url, array_merge($payload, ['nim' => 'NIM-0001']))->assertSessionHas('success');
         $this->assertSame('NIM-0001', $registration->fresh()->nim);
+        $this->assertTrue(PaymentLog::where('registration_id', $registration->id)->where('action', 'data_edited')->where('note', 'like', '%NIM%')->exists());
 
         // Form lain yang tidak mengirim NIM tidak menghapusnya.
         $this->actingAs($admin)->post($url, array_merge($payload, ['full_name' => 'Nama Lain']))->assertSessionHas('success');

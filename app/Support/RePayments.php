@@ -10,7 +10,7 @@ use App\Models\User;
 /**
  * Pembayaran daftar ulang yang bisa dicicil. Pendaftar mengajukan nominal bersama bukti,
  * admin memverifikasi (boleh mengoreksi nominal) atau mencatat pembayaran tunai langsung.
- * Hanya nominal yang sudah diverifikasi yang masuk laporan; NIM terbit saat totalnya
+ * Hanya nominal yang sudah diverifikasi yang masuk laporan; daftar ulang selesai saat totalnya
  * mencapai batas minimal prodi.
  */
 class RePayments

@@ -1021,9 +1021,9 @@ function toggleRegPassword(inputId, iconId) {
                 </div>
                 <div>
                     <x-input-label for="edit_nim" value="NIM" />
-                    <x-text-input id="edit_nim" name="nim" type="text" maxlength="30" class="mt-1 block w-full font-mono"
+                    <x-text-input id="edit_nim" name="nim" type="text" maxlength="30" class="mt-1 block w-full"
                                   :value="old('nim', $registration->nim)" />
-                    <p class="text-xs text-neutral-500 mt-1">Isi dari data kampus. Kosongkan bila belum ada. e-KTM baru bisa diunduh setelah NIM diisi.</p>
+                    <p class="text-xs text-neutral-500 mt-1">Isi dari data kampus. e-KTM baru bisa diunduh setelah NIM diisi.</p>
                     <x-input-error :messages="$errors->get('nim')" />
                 </div>
             </div>
@@ -1061,7 +1061,7 @@ function toggleRegPassword(inputId, iconId) {
             <p class="mt-2 text-sm text-neutral-500">
                 Pembayaran <strong class="text-neutral-900">{{ $registration->full_name }}</strong> dicatat sebagai terverifikasi.
                 @if($registration->status !== 'daftar_ulang_selesai')
-                    Bila total sudah mencapai minimal, NIM terbit dan status berubah menjadi Daftar Ulang Selesai.
+                    Bila total sudah mencapai minimal, status berubah menjadi Daftar Ulang Selesai.
                 @endif
             </p>
             <div class="mt-6 flex justify-end gap-3">

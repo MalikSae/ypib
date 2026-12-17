@@ -361,6 +361,19 @@ class StudentFlowTest extends TestCase
         $this->assertFalse($ktm->isRedirect(), 'e-KTM tidak menemukan foto pada disk privat');
     }
 
+    public function test_ektm_works_with_a_manual_nim_in_any_format(): void
+    {
+        [$user, $registration] = $this->student('daftar_ulang_selesai');
+        $registration->forceFill(['nim' => 'B/2027.01'])->save();
+
+        $this->actingAs($user)->post('/pendaftaran/dokumen/upload', ['document_type' => 'foto', 'file' => UploadedFile::fake()->image('f.png', 300, 400)])
+            ->assertSessionHas('success');
+
+        $ktm = $this->actingAs($user)->get('/pendaftaran/e-ktm/download');
+        $this->assertFalse($ktm->isRedirect());
+        $this->assertStringContainsString('e-ktm-B-2027.01.png', (string) $ktm->headers->get('Content-Disposition'));
+    }
+
     public function test_soft_deleted_registrant_sees_no_server_errors(): void
     {
         [$user, $registration] = $this->student('terdaftar');

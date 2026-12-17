@@ -470,7 +470,8 @@ class RegistrationController extends Controller
         $fontPath = public_path('fonts/inter/Inter-Regular.ttf');
         $color = imagecolorallocate($img, 5, 30, 84); // #051e54
         
-        $angkatan = '20' . substr($registration->nim, 0, 2);
+        // Angkatan dari tahun periode: NIM diisi manual dan formatnya tidak dijamin.
+        $angkatan = (string) ($registration->period?->year ?? now()->year);
         
         imagettftext($img, 16, 0, 275, 299, $color, $fontPath, $registration->full_name);
         imagettftext($img, 16, 0, 275, 337, $color, $fontPath, $registration->nim);
@@ -486,7 +487,7 @@ class RegistrationController extends Controller
 
         return response($imageData, 200, [
             'Content-Type' => 'image/png',
-            'Content-Disposition' => 'attachment; filename="e-ktm-' . $registration->nim . '.png"',
+            'Content-Disposition' => 'attachment; filename="e-ktm-' . preg_replace('/[^A-Za-z0-9.-]+/', '-', $registration->nim) . '.png"',
         ]);
     }
 
