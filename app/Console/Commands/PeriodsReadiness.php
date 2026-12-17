@@ -71,13 +71,12 @@ class PeriodsReadiness extends Command
             }
 
             $this->line(sprintf(
-                '  - %s: buka %s s.d. %s, masa bayar +%d hari, daftar ulang s.d. %s, urutan NIM mulai %d',
+                '  - %s: buka %s s.d. %s, masa bayar +%d hari, daftar ulang s.d. %s',
                 $label,
                 $period->open_date->toDateString(),
                 $period->close_date->toDateString(),
                 (int) $period->payment_grace_days,
-                $period->re_registration_deadline?->toDateString() ?? '(kosong)',
-                (int) $period->nim_sequence_start
+                $period->re_registration_deadline?->toDateString() ?? '(kosong)'
             ));
         }
 
@@ -107,13 +106,6 @@ class PeriodsReadiness extends Command
             if ($missing->isEmpty() && $offered->isNotEmpty()) {
                 $this->ok("\"{$period->name}\": {$offered->count()} prodi ditawarkan, matriks lengkap.");
             }
-        }
-
-        $noCode = Program::where('is_active', true)->where(fn ($q) => $q->whereNull('kode_prodi')->orWhere('kode_prodi', ''))->get();
-        if ($noCode->isNotEmpty()) {
-            $this->caution($noCode->count() . ' prodi aktif tanpa kode_prodi (konfirmasi daftar ulang ditolak): ' . $noCode->pluck('name')->take(5)->implode(', '));
-        } else {
-            $this->ok('Semua prodi aktif punya kode_prodi.');
         }
 
         $this->section('Data');

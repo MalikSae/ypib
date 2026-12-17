@@ -167,7 +167,7 @@ class PeriodCommandsTest extends TestCase
         $this->artisan('periods:readiness')->assertFailed()->expectsOutputToContain('beririsan');
     }
 
-    public function test_readiness_warns_about_missing_codes_zero_fees_and_stranded_registrations(): void
+    public function test_readiness_warns_about_zero_fees_and_stranded_registrations(): void
     {
         $period = $this->periodFor('PMB Aktif', 0);
         $archived = $this->periodFor('PMB Arsip', 3, 'archived');
@@ -180,7 +180,6 @@ class PeriodCommandsTest extends TestCase
 
         $this->artisan('periods:readiness')
             ->assertSuccessful()
-            ->expectsOutputToContain('tanpa kode_prodi')
             ->expectsOutputToContain('biaya pendaftaran Rp 0')
             ->expectsOutputToContain('periode non-tayang');
     }

@@ -84,7 +84,7 @@ class RePaymentsTest extends TestCase
         $this->actingAs($admin)->post($url, ['amount' => '2000000', 'note' => 'Tunai di kantor'])->assertSessionHas('success');
         $registration->refresh();
         $this->assertSame('daftar_ulang_selesai', $registration->status);
-        $this->assertNotNull($registration->nim);
+        $this->assertNull($registration->nim, 'NIM tidak dibuat otomatis');
         $this->assertSame(5_000_000, $registration->reRegistrationPaid());
         $this->assertSame(5_000_000, $registration->reRegistrationRemaining());
     }

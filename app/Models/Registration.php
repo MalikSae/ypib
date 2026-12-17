@@ -10,10 +10,6 @@ class Registration extends Model
 {
     use HasFactory, SoftDeletes;
 
-    private const YEAR_SEQUENCE_START = [
-        '26' => 400, // Tahun 2026: sequence NIM dimulai dari 400
-    ];
-
     protected $fillable = [
         'period_id',
         'campus_id',
@@ -531,41 +527,6 @@ class Registration extends Model
             && !empty($this->mother_name)
             && !empty($this->father_occupation)
             && !empty($this->mother_occupation);
-    }
-
-    public function generateNim(): ?string
-    {
-        $program = $this->firstChoiceProgram;
-        if (!$program || empty($program->kode_prodi)) {
-            return null; // Fallback aman: skip generate, JANGAN error/exception
-        }
-        $year = $this->period->year ?? date('Y');
-        $yearCode = substr((string) $year, -2);
-        $trackCode = $program->registration_track === 'non_reguler' ? '2' : '1';
-        $prefix = $yearCode . $program->kode_prodi . $trackCode;
-
-        // Urutan dihitung per awalan, bukan global per tahun. withTrashed() + lockForUpdate():
-        // NIM milik pendaftar yang dihapus tidak dipakai ulang, dan penerbitan bersamaan
-        // pada awalan yang sama berurutan. Wajib dipanggil di dalam DB::transaction.
-        $maxSequence = self::withoutGlobalScope(\App\Models\Scopes\CampusScope::class)->withTrashed()
-            ->whereNotNull('nim')
-            ->where('nim', 'like', $prefix . '%')
-            ->lockForUpdate()
-            ->selectRaw('MAX(CAST(SUBSTRING(nim, -3) AS UNSIGNED)) as max_seq')
-            ->value('max_seq');
-
-        // Lantai urutan: kolom periode; cadangan konstanta lama bila periode belum diatur.
-        $periodStart = (int) ($this->period?->nim_sequence_start ?? 0);
-        $start = $periodStart > 1 ? $periodStart : (self::YEAR_SEQUENCE_START[$yearCode] ?? 1);
-        $nextSequence = max((int) ($maxSequence ?? 0) + 1, $start);
-
-        if ($nextSequence > 999) {
-            throw new \RuntimeException(
-                "Urutan NIM untuk awalan {$prefix} sudah penuh (maksimum 999). Hubungi pengembang untuk menambah kapasitas."
-            );
-        }
-
-        return $prefix . str_pad((string) $nextSequence, 3, '0', STR_PAD_LEFT);
     }
 
     /**

@@ -66,31 +66,20 @@ class AdminActionsTest extends TestCase
         $this->assertSame('menunggu_pembayaran', $registration->fresh()->status);
     }
 
-    // ── Daftar ulang & NIM ────────────────────────────────────────────
-    public function test_re_registration_needs_kode_prodi_then_issues_nim(): void
+    // ── Daftar ulang & NIM (diisi manual, tidak dibuat otomatis) ──────
+    public function test_re_registration_completes_without_kode_prodi_and_does_not_generate_nim(): void
     {
         $admin = $this->makeUser('admin');
         $program = $this->program(['kode_prodi' => null]);
         [, $registration] = $this->student('menunggu_konfirmasi_daftar_ulang', [
             'first_choice_program_id' => $program->id, 're_registration_payment_proof' => 'x.png',
         ]);
-        $url = "/admin/pendaftar/{$registration->id}/konfirmasi-daftar-ulang";
 
-        $this->actingAs($admin)->post($url)->assertSessionHas('error');
-        $registration->refresh();
-        $this->assertSame('menunggu_konfirmasi_daftar_ulang', $registration->status);
-        $this->assertNull($registration->nim);
-        $this->assertSame(0, PaymentLog::where('registration_id', $registration->id)->where('action', 're_registration_confirmed')->count());
-
-        $program->update(['kode_prodi' => '']);
-        $this->actingAs($admin)->post($url)->assertSessionHas('error');
-
-        $program->update(['kode_prodi' => '12345']);
-        $this->actingAs($admin)->post($url)->assertSessionHas('success');
+        $this->actingAs($admin)->post("/admin/pendaftar/{$registration->id}/konfirmasi-daftar-ulang")->assertSessionHas('success');
 
         $registration->refresh();
         $this->assertSame('daftar_ulang_selesai', $registration->status);
-        $this->assertStringStartsWith(substr((string) $this->period()->year, -2) . '12345' . '1', $registration->nim);
+        $this->assertNull($registration->nim);
     }
 
     public function test_re_registration_keeps_existing_nim(): void
@@ -104,6 +93,36 @@ class AdminActionsTest extends TestCase
 
         $this->actingAs($admin)->post("/admin/pendaftar/{$registration->id}/konfirmasi-daftar-ulang")->assertSessionHas('success');
         $this->assertSame('26999991400', $registration->fresh()->nim);
+    }
+
+    public function test_admin_fills_clears_and_keeps_nim_unique(): void
+    {
+        $admin = $this->makeUser('admin');
+        [, $registration] = $this->student('daftar_ulang_selesai');
+        [, $other] = $this->student('daftar_ulang_selesai');
+        $other->forceFill(['nim' => 'NIM-0002'])->save();
+
+        $payload = [
+            'full_name' => $registration->full_name, 'nik' => $registration->nik, 'birth_place' => 'Majalengka', 'birth_date' => '2005-01-01',
+            'gender' => 'male', 'phone' => '0811', 'address' => 'x', 'school_name' => 'S', 'graduation_year' => '2024',
+            'admission_path' => 'umum', 'email' => $registration->user->email,
+            'first_choice_program_id' => $registration->first_choice_program_id,
+        ];
+        $url = "/admin/pendaftar/{$registration->id}/update-data";
+
+        $this->actingAs($admin)->post($url, array_merge($payload, ['nim' => 'NIM-0002']))->assertSessionHasErrors('nim');
+        $this->actingAs($admin)->post($url, array_merge($payload, ['nim' => 'a b!']))->assertSessionHasErrors('nim');
+
+        $this->actingAs($admin)->post($url, array_merge($payload, ['nim' => 'NIM-0001']))->assertSessionHas('success');
+        $this->assertSame('NIM-0001', $registration->fresh()->nim);
+
+        // Form lain yang tidak mengirim NIM tidak menghapusnya.
+        $this->actingAs($admin)->post($url, array_merge($payload, ['full_name' => 'Nama Lain']))->assertSessionHas('success');
+        $this->assertSame('NIM-0001', $registration->fresh()->nim);
+
+        // Mengosongkan isian berarti menghapus NIM.
+        $this->actingAs($admin)->post($url, array_merge($payload, ['full_name' => 'Nama Lain', 'nim' => '']))->assertSessionHas('success');
+        $this->assertNull($registration->fresh()->nim);
     }
 
     // ── Reset tes tulis ───────────────────────────────────────────────

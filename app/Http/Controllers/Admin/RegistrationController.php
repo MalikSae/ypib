@@ -222,13 +222,15 @@ class RegistrationController extends Controller
             'school_grade' => 'nullable|numeric|between:0,' . Registration::educationConfig($request->input('education_level', $registration->education_level))['grade_max'],
             'admission_path' => 'required|in:umum,prestasi,tahfidz',
             'email' => ['required', 'email', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($registration->user_id)],
+            // NIM diisi manual dari data kampus; kosong berarti belum ada.
+            'nim' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9.\-\/]+$/', \Illuminate\Validation\Rule::unique('registrations', 'nim')->ignore($registration->id)],
         ];
 
         if (empty($registration->nim)) {
             $rules['first_choice_program_id'] = 'required|exists:programs,id';
         } else {
             if ($request->has('first_choice_program_id') && $request->first_choice_program_id != $registration->first_choice_program_id) {
-                return redirect()->back()->with('error', 'Program Studi tidak bisa diubah karena NIM sudah diterbitkan.');
+                return redirect()->back()->with('error', 'Program Studi tidak bisa diubah karena NIM sudah diisi.');
             }
         }
 
@@ -248,9 +250,15 @@ class RegistrationController extends Controller
             'graduation_year' => 'Tahun Lulus',
             'school_grade' => 'Nilai Rata-rata',
             'admission_path' => 'Jalur Pendaftaran',
+            'nim' => 'NIM',
         ];
 
         foreach ($fields as $key => $label) {
+            // Form lain yang tidak mengirim NIM tidak boleh menghapus NIM yang sudah ada.
+            if ($key === 'nim' && !$request->has('nim')) {
+                continue;
+            }
+
             // Need to handle date formatting for birth_date if needed, but since it's cast to date,
             // $registration->birth_date is a Carbon instance, whereas $validated is a Y-m-d string.
             $oldVal = $registration->$key;
@@ -442,14 +450,6 @@ class RegistrationController extends Controller
             return redirect()->back()->with('error', 'Isi nominal pembayaran yang dicatat.');
         }
 
-        // NIM dibentuk dari Kode Prodi. Tanpa itu generateNim() mengembalikan null dan
-        // pendaftar akan "selesai" tanpa NIM (e-KTM tidak bisa diunduh), jadi tahan dulu.
-        if (!$isDone && empty($registration->nim) && empty($registration->firstChoiceProgram?->kode_prodi)) {
-            return redirect()->back()->with('error',
-                'NIM belum bisa dibuat: Kode Prodi untuk "' . ($registration->firstChoiceProgram?->name ?? 'prodi pilihan') . '" belum diisi. '
-                . 'Isi Kode Prodi di menu Kelola Program Studi, lalu konfirmasi daftar ulang lagi.');
-        }
-
         $proofPath = null;
 
         if (!$isDone && !$registration->re_registration_payment_proof) {
@@ -499,14 +499,9 @@ class RegistrationController extends Controller
                     . ', daftar ulang belum diselesaikan.');
             }
         }
-        try {
         \Illuminate\Support\Facades\DB::transaction(function () use ($registration, $request) {
+            // NIM tidak dibuat otomatis: admin mengisinya manual di data pendaftar.
             $registration->status = 'daftar_ulang_selesai';
-            
-            if (empty($registration->nim)) {
-                $registration->nim = $registration->generateNim();
-            }
-            
             $registration->save();
 
             $actionNote = 'Pembayaran daftar ulang dikonfirmasi oleh ' . \Illuminate\Support\Facades\Auth::user()->name;
@@ -550,12 +545,6 @@ class RegistrationController extends Controller
                 }
             }
         });
-        } catch (\RuntimeException $e) {
-            // Urutan NIM penuh: tidak ada yang tersimpan (transaksi dibatalkan).
-            return redirect()->back()->with('error', $e->getMessage());
-        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
-            return redirect()->back()->with('error', 'NIM bentrok dengan NIM lain yang baru terbit. Coba konfirmasi ulang sekali lagi.');
-        }
 
         return redirect()->back()->with('success', 'Pembayaran daftar ulang berhasil dikonfirmasi.');
     }

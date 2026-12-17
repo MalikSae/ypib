@@ -65,7 +65,6 @@ class PmbPeriodController extends Controller
             'name'               => 'PMB ' . $year . '/' . ($year + 1),
             'year'               => $year,
             'payment_grace_days' => 3,
-            'nim_sequence_start' => 1,
         ]);
 
         return view('admin.periods.form', compact('period'));
@@ -227,7 +226,6 @@ class PmbPeriodController extends Controller
             'close_date'                   => $source->close_date->copy()->addYear()->toDateString(),
             're_registration_deadline'     => $source->re_registration_deadline?->copy()->addYear()->toDateString(),
             'payment_grace_days'           => $source->payment_grace_days,
-            'nim_sequence_start'           => 1,
             'university_bank_name'         => $source->university_bank_name,
             'university_bank_account'      => $source->university_bank_account,
             'university_bank_account_name' => $source->university_bank_account_name,
@@ -281,7 +279,6 @@ class PmbPeriodController extends Controller
             'close_date'                   => 'required|date|after_or_equal:open_date',
             're_registration_deadline'     => 'nullable|date|after_or_equal:close_date',
             'payment_grace_days'           => 'required|integer|between:0,30',
-            'nim_sequence_start'           => 'required|integer|between:1,999',
             'university_bank_name'         => 'nullable|string|max:255',
             'university_bank_account'      => 'nullable|string|max:255',
             'university_bank_account_name' => 'nullable|string|max:255',

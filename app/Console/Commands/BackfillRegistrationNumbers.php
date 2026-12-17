@@ -10,8 +10,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Mengisi NIM dan nomor SKL untuk pendaftar lama yang diproses sebelum fitur
- * itu ada (atau sebelum Kode Prodi diisi).
+ * Mengisi nomor SKL untuk pendaftar lama yang diproses sebelum fitur
+ * itu ada. NIM tidak dibuat otomatis (diisi manual oleh admin).
  *
  * Default: SIMULASI (dry-run). Seluruh proses dijalankan di dalam transaksi
  * lalu di-rollback, sehingga nomor yang ditampilkan persis sama dengan yang
@@ -24,7 +24,7 @@ class BackfillRegistrationNumbers extends Command
         {--acted-by= : ID user admin/operator sebagai pencatat audit (wajib bersama --apply)}
         {--letter-date= : Tanggal acuan bulan/tahun nomor SKL, format YYYY-MM-DD (default: hari ini)}';
 
-    protected $description = 'Backfill NIM (daftar_ulang_selesai) dan nomor SKL (diterima dst.) yang masih kosong';
+    protected $description = 'Backfill nomor SKL (diterima dst.) yang masih kosong';
 
     private const LETTER_STATUSES = ['diterima', 'menunggu_konfirmasi_daftar_ulang', 'daftar_ulang_selesai'];
 
@@ -56,8 +56,7 @@ class BackfillRegistrationNumbers extends Command
         // Urut id agar nomor terbit berurutan sesuai kronologi pendaftaran.
         $candidates = Registration::with(['firstChoiceProgram', 'period'])
             ->where(function ($q) {
-                $q->where(fn ($w) => $w->where('status', 'daftar_ulang_selesai')->whereNull('nim'))
-                    ->orWhere(fn ($w) => $w->whereIn('status', self::LETTER_STATUSES)->whereNull('letter_number'));
+                $q->whereIn('status', self::LETTER_STATUSES)->whereNull('letter_number');
             })
             ->orderBy('id')
             ->get();
@@ -69,7 +68,7 @@ class BackfillRegistrationNumbers extends Command
         }
 
         $rows = [];
-        $nimCount = $letterCount = $skipped = 0;
+        $letterCount = $skipped = 0;
 
         DB::beginTransaction();
 
@@ -77,27 +76,6 @@ class BackfillRegistrationNumbers extends Command
             foreach ($candidates as $r) {
                 $changes = [];
                 $skip = [];
-
-                if ($r->status === 'daftar_ulang_selesai' && empty($r->nim)) {
-                    if (empty($r->firstChoiceProgram?->kode_prodi)) {
-                        $skip[] = 'NIM dilewati: prodi "' . ($r->firstChoiceProgram?->name ?? '?') . '" belum punya Kode Prodi';
-                    } else {
-                        try {
-                            $nim = $r->generateNim();
-                        } catch (\RuntimeException $e) {
-                            $nim = null;
-                            $skip[] = 'NIM dilewati: ' . $e->getMessage();
-                        }
-
-                        if ($nim === null) {
-                            $skip[] = 'NIM dilewati: tidak dapat dibentuk';
-                        } else {
-                            $r->forceFill(['nim' => $nim]);
-                            $changes[] = "NIM {$nim}";
-                            $nimCount++;
-                        }
-                    }
-                }
 
                 if (in_array($r->status, self::LETTER_STATUSES, true) && empty($r->letter_number)) {
                     $letter = $r->generateLetterNumber($letterDate);
@@ -146,7 +124,7 @@ class BackfillRegistrationNumbers extends Command
         }
 
         $this->newLine();
-        $this->line("NIM: {$nimCount} | SKL: {$letterCount} | pendaftar dengan item dilewati: {$skipped}");
+        $this->line("SKL: {$letterCount} | pendaftar dengan item dilewati: {$skipped}");
 
         if ($apply) {
             $this->info('Selesai: perubahan DITULIS ke database (dicatat di payment_logs: numbers_backfilled).');

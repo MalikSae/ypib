@@ -1016,8 +1016,15 @@ function toggleRegPassword(inputId, iconId) {
                                    :value="old('first_choice_program_id', $registration->first_choice_program_id)"
                                    :options="\App\Models\Program::pluck('name', 'id')->all()" />
                     @if($registration->nim)
-                        <p class="text-xs text-error-600 mt-1">Tidak bisa diubah — NIM sudah diterbitkan.</p>
+                        <p class="text-xs text-error-600 mt-1">Tidak bisa diubah — NIM sudah diisi.</p>
                     @endif
+                </div>
+                <div>
+                    <x-input-label for="edit_nim" value="NIM" />
+                    <x-text-input id="edit_nim" name="nim" type="text" maxlength="30" class="mt-1 block w-full font-mono"
+                                  :value="old('nim', $registration->nim)" />
+                    <p class="text-xs text-neutral-500 mt-1">Isi dari data kampus. Kosongkan bila belum ada. e-KTM baru bisa diunduh setelah NIM diisi.</p>
+                    <x-input-error :messages="$errors->get('nim')" />
                 </div>
             </div>
 

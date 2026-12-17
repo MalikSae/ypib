@@ -79,15 +79,6 @@
                             <x-input-error :messages="$errors->get('re_registration_deadline')" />
                         </div>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <x-input-label for="nim_sequence_start" value="Nomor Urut NIM Pertama" required="true" />
-                            <x-text-input type="number" min="1" max="999" id="nim_sequence_start" name="nim_sequence_start"
-                                          :value="old('nim_sequence_start', $period->nim_sequence_start)" required :error="$errors->has('nim_sequence_start')" />
-                            <p class="mt-1.5 text-xs text-neutral-400">Batas bawah urutan 3 digit terakhir NIM untuk angkatan ini.</p>
-                            <x-input-error :messages="$errors->get('nim_sequence_start')" />
-                        </div>
-                    </div>
                 </div>
             </div>
 

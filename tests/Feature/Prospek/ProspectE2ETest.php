@@ -191,7 +191,7 @@ class ProspectE2ETest extends TestCase
         $expectedBill = self::RE_REG_FEE - self::DISCOUNT;
         $this->assertSame($expectedBill, $registration->fresh()->reRegistrationRemaining());
 
-        // 8. Admin konfirmasi daftar ulang sebesar tagihan → selesai, NIM terbit, komisi daftar ulang.
+        // 8. Admin konfirmasi daftar ulang sebesar tagihan → selesai (NIM diisi manual, tidak otomatis), komisi daftar ulang.
         $this->actingAs($this->admin)
             ->post(route('admin.registrations.confirm-re-registration', $registration->id), [
                 'amount' => (string) $expectedBill, 'note' => 'Transfer bank',
@@ -200,7 +200,7 @@ class ProspectE2ETest extends TestCase
 
         $registration->refresh();
         $this->assertSame('daftar_ulang_selesai', $registration->status);
-        $this->assertNotEmpty($registration->nim);
+        $this->assertNull($registration->nim);
         $this->assertSame($expectedBill, $registration->reRegistrationPaid());
         $this->assertSame(0, $registration->reRegistrationRemaining());
 
