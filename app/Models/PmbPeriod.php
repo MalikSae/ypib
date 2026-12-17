@@ -30,6 +30,8 @@ class PmbPeriod extends Model
         'admin_whatsapp',
         'study_start_date',
         'start_semester',
+        'chair_name',
+        'chair_signature_path',
     ];
 
     protected $casts = [
@@ -42,6 +44,33 @@ class PmbPeriod extends Model
         'archived_at'              => 'datetime',
         'study_start_date'         => 'date',
     ];
+
+    /** Gambar stempel lama (sudah memuat nama ketua), untuk periode yang belum mengisi tanda tangannya sendiri. */
+    private const DEFAULT_CHAIR_SIGNATURE = 'images/stempel_ketua_pmb.png';
+
+    /**
+     * Lokasi gambar stempel dan tanda tangan untuk surat kelulusan. Bila nama ketua sudah diisi tetapi
+     * gambarnya belum ada, hasilnya null: tanda tangan bawaan milik orang lain tidak boleh dipasangkan.
+     */
+    public function chairSignatureFile(): ?string
+    {
+        $own = \App\Support\PrivateFile::absolutePath($this->chair_signature_path);
+        if ($own || filled($this->chair_name)) {
+            return $own;
+        }
+
+        $default = public_path(self::DEFAULT_CHAIR_SIGNATURE);
+
+        return file_exists($default) ? $default : null;
+    }
+
+    /** Gambar yang sama sebagai data URI, untuk pratinjau di form admin (berkasnya tidak punya URL publik). */
+    public function chairSignaturePreview(): ?string
+    {
+        $file = $this->chairSignatureFile();
+
+        return $file ? 'data:image/png;base64,' . base64_encode(file_get_contents($file)) : null;
+    }
 
     /**
      * `status` adalah sumber kebenaran; `is_active` hanya dipertahankan untuk penulis lama

@@ -24,7 +24,7 @@
 
     <x-card class="p-4 md:p-8">
         <form action="{{ $isEdit ? route('admin.periods.update', $period->id) : route('admin.periods.store') }}"
-              method="POST" x-data="{ submitting: false }" @submit="submitting = true">
+              method="POST" enctype="multipart/form-data" x-data="{ submitting: false }" @submit="submitting = true">
             @csrf
             @if($isEdit) @method('PUT') @endif
 
@@ -99,6 +99,37 @@
                             <p class="mt-1.5 text-xs text-neutral-500">Tahun diikuti 1 (ganjil), 2 (genap), atau 3 (pendek).</p>
                             <x-input-error :messages="$errors->get('start_semester')" />
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-8">
+                <label class="block text-sm font-semibold text-neutral-900 mb-3">Tanda Tangan Surat Kelulusan</label>
+                <div class="md:p-6 md:bg-neutral-50 md:rounded-lg md:border md:border-neutral-200 space-y-5"
+                     x-data="{ preview: @js($period->chairSignaturePreview()) }">
+                    <div>
+                        <x-input-label for="chair_name" value="Nama Ketua PMB" />
+                        <x-text-input type="text" id="chair_name" name="chair_name" maxlength="150"
+                                      :value="old('chair_name', $period->chair_name)" placeholder="Cth: Dr. Ujang Permana, M.Si." :error="$errors->has('chair_name')" />
+                        <p class="mt-1.5 text-xs text-neutral-500">Dicetak di bawah tanda tangan. Kosongkan bila nama sudah ada di dalam gambar.</p>
+                        <x-input-error :messages="$errors->get('chair_name')" />
+                    </div>
+                    <div>
+                        <x-input-label for="chair_signature" value="Stempel dan Tanda Tangan (satu gambar)" />
+                        <div x-show="preview" x-cloak class="mb-3 inline-block rounded-md border border-neutral-200 bg-white p-3">
+                            <img x-bind:src="preview" alt="Pratinjau stempel dan tanda tangan" class="h-28 w-auto max-w-full object-contain">
+                        </div>
+                        <x-file-input id="chair_signature" name="chair_signature" accept="image/png" :error="$errors->has('chair_signature')"
+                                      x-on:change="if ($event.target.files[0]) preview = URL.createObjectURL($event.target.files[0])" />
+                        <p class="mt-1.5 text-xs text-neutral-500">PNG transparan, maksimal 2 MB. Potong mepet ke gambarnya agar tidak tampil kecil.</p>
+                        <x-input-error :messages="$errors->get('chair_signature')" />
+                        @if($period->chair_signature_path)
+                            <x-checkbox name="remove_chair_signature" value="1" label="Hapus gambar tersimpan" />
+                        @elseif($period->chairSignatureFile())
+                            <p class="mt-1.5 text-xs text-warning-700">Periode ini masih memakai gambar bawaan. Unggah gambar baru bila ketuanya berbeda.</p>
+                        @elseif($period->exists)
+                            <p class="mt-1.5 text-xs text-warning-700">Gambar belum diunggah. Surat kelulusan dicetak tanpa stempel dan tanda tangan.</p>
+                        @endif
                     </div>
                 </div>
             </div>

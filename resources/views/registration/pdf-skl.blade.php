@@ -1,7 +1,8 @@
 @php
     $kopHeaderPath = public_path('images/kop_header.png');
     $kopFooterPath = public_path('images/kop_footer.png');
-    $stempelPath = public_path('images/stempel_ketua_pmb.png');
+    $stempelPath = $registration->period?->chairSignatureFile();
+    $namaKetua = $registration->period?->chair_name;
     $tahunAjaran = ($registration->period->year ?? date('Y')) . '/' . ((int)($registration->period->year ?? date('Y')) + 1);
 @endphp
 
@@ -85,8 +86,13 @@
 
     <div class="signature">
         <p>Majalengka, {{ now()->locale('id')->translatedFormat('d F Y') }}<br>Ketua Panitia PMB</p>
-        @if(file_exists($stempelPath))
-            <img src="{{ $stempelPath }}" style="width:160px; margin: 10px 0 0 -10px;">
+        @if($stempelPath)
+            <img src="{{ $stempelPath }}" style="max-width:180px; max-height:90px; margin: 4px 0 0 -10px;">
+        @elseif($namaKetua)
+            <div style="height:70px;"></div>
+        @endif
+        @if($namaKetua)
+            <div style="font-weight:bold; margin-top:-8px;">{{ $namaKetua }}</div>
         @endif
     </div>
 </div>

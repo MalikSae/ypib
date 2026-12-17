@@ -5,10 +5,16 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PeriodProgram;
 use App\Models\PmbPeriod;
+use App\Support\PrivateFile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Encoders\PngEncoder;
+use Intervention\Image\ImageManager;
 
 /**
  * Kelola periode PMB: buat, ubah, salin, tayangkan, arsipkan.
@@ -18,6 +24,8 @@ class PmbPeriodController extends Controller
 {
     /** Status pendaftaran yang dianggap sudah final (tidak lagi berjalan). */
     private const FINAL_STATUSES = ['daftar_ulang_selesai', 'ditolak'];
+
+    private const SIGNATURE_DIRECTORY = 'period-signatures';
 
     public function index()
     {
@@ -74,7 +82,7 @@ class PmbPeriodController extends Controller
     {
         $validated = $request->validate($this->rules());
 
-        $period = PmbPeriod::create($validated + ['status' => PmbPeriod::STATUS_DRAFT]);
+        $period = PmbPeriod::create($this->withChairSignature($request, $validated) + ['status' => PmbPeriod::STATUS_DRAFT]);
         PeriodProgram::seedFromPrograms($period);
 
         $this->logTransition($period, null, PmbPeriod::STATUS_DRAFT, 'created');
@@ -124,7 +132,12 @@ class PmbPeriodController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
-        $period->update($validated);
+        $oldSignature = $period->chair_signature_path;
+        $period->update($this->withChairSignature($request, $validated));
+
+        if ($oldSignature !== $period->chair_signature_path) {
+            PrivateFile::delete($oldSignature);
+        }
 
         return redirect()->route('admin.periods.index')->with('success', 'Periode "' . $period->name . '" berhasil diperbarui.');
     }
@@ -232,6 +245,8 @@ class PmbPeriodController extends Controller
             'admin_whatsapp'               => $source->admin_whatsapp,
             'study_start_date'             => $source->study_start_date?->copy()->addYear()->toDateString(),
             'start_semester'               => $source->start_semester ? (string) ((int) $source->start_semester + 10) : null,
+            'chair_name'                   => $source->chair_name,
+            'chair_signature_path'         => $this->copyChairSignature($source),
             'status'                       => PmbPeriod::STATUS_DRAFT,
         ]);
 
@@ -272,6 +287,44 @@ class PmbPeriodController extends Controller
         ];
     }
 
+    /**
+     * Ganti isian berkas pada data tervalidasi dengan lokasi gambar yang disimpan. Tanda tangan
+     * disimpan di disk privat supaya tidak bisa diunduh lewat URL.
+     */
+    private function withChairSignature(Request $request, array $validated): array
+    {
+        $remove = (bool) ($validated['remove_chair_signature'] ?? false);
+        unset($validated['chair_signature'], $validated['remove_chair_signature']);
+
+        if ($request->hasFile('chair_signature')) {
+            // Dikecilkan seperlunya; PNG dipertahankan karena latarnya transparan.
+            $image = (new ImageManager(new Driver()))->decode($request->file('chair_signature'));
+            $image->scaleDown(width: 900);
+
+            $path = self::SIGNATURE_DIRECTORY . '/' . Str::uuid() . '.png';
+            Storage::disk(PrivateFile::DISK)->put($path, (string) $image->encode(new PngEncoder()));
+            $validated['chair_signature_path'] = $path;
+        } elseif ($remove) {
+            $validated['chair_signature_path'] = null;
+        }
+
+        return $validated;
+    }
+
+    /** Salinan periode punya berkas sendiri, supaya mengganti gambar di satu periode tidak merusak yang lain. */
+    private function copyChairSignature(PmbPeriod $source): ?string
+    {
+        $file = PrivateFile::absolutePath($source->chair_signature_path);
+        if (!$file) {
+            return null;
+        }
+
+        $path = self::SIGNATURE_DIRECTORY . '/' . Str::uuid() . '.png';
+        Storage::disk(PrivateFile::DISK)->put($path, file_get_contents($file));
+
+        return $path;
+    }
+
     private function rules(): array
     {
         return [
@@ -288,6 +341,9 @@ class PmbPeriodController extends Controller
             // Dipakai ekspor Neo Feeder. Semester: tahun ditambah 1 (ganjil), 2 (genap), atau 3 (pendek).
             'study_start_date'             => 'nullable|date',
             'start_semester'               => ['nullable', 'regex:/^20[0-9]{2}[123]$/'],
+            'chair_name'                   => 'nullable|string|max:150',
+            'chair_signature'              => 'nullable|file|mimes:png|max:2048|dimensions:max_width=4000,max_height=4000',
+            'remove_chair_signature'       => 'nullable|boolean',
         ];
     }
 
