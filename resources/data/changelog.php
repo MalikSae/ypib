@@ -12,6 +12,19 @@
 
 return [
     [
+        'date'    => '2026-12-25',
+        'title'   => 'Perbaikan simpan rincian biaya daftar ulang',
+        'commit'  => '1a71cc6',
+        'sections' => [
+            'Biaya & Kuota' => [
+                'Rincian biaya daftar ulang bisa diubah dan disimpan lagi. Sebelumnya semua perubahan di halaman ini gagal tersimpan tanpa pesan.',
+                'Bila simpanan ditolak, muncul pesan yang menyebut prodi dan isian yang perlu diperbaiki.',
+                'Rincian yang hanya berisi nama atau hanya nominal harus dilengkapi dulu. Isi 0 untuk komponen gratis.',
+                'Rincian yang sudah dihapus tidak muncul lagi saat simpanan ditolak karena isian lain.',
+            ],
+        ],
+    ],
+    [
         'date'    => '2026-12-17',
         'title'   => 'Perbaikan data Dikti dan posisi stempel',
         'commit'  => 'b130e21',
