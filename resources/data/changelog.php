@@ -13,6 +13,19 @@
 return [
     [
         'date'    => '2026-12-25',
+        'title'   => 'Peringatan sebelum mengubah atau menyalin biaya',
+        'commit'  => 'cfcb077',
+        'sections' => [
+            'Biaya & Kuota' => [
+                'Salin Nilai kini hanya untuk kampus yang sedang dibuka, kecuali admin memilih Semua kampus. Sebelumnya semua kampus ikut tertimpa.',
+                'Sebelum biaya yang berubah disimpan, muncul daftar prodi dan jumlah pendaftar yang tagihannya ikut berubah.',
+                'Jumlah pendaftar tampil di bawah nama tiap prodi.',
+                'Di HP, nama rincian biaya tampil penuh dan tombol hapusnya lebih besar.',
+            ],
+        ],
+    ],
+    [
+        'date'    => '2026-12-25',
         'title'   => 'Perbaikan simpan rincian biaya daftar ulang',
         'commit'  => '1a71cc6',
         'sections' => [
