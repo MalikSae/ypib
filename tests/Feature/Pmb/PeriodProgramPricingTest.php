@@ -3,6 +3,7 @@
 namespace Tests\Feature\Pmb;
 
 use App\Livewire\RegistrationForm;
+use App\Models\Campus;
 use App\Models\PeriodProgram;
 use App\Models\PmbPeriod;
 use App\Models\Program;
@@ -402,6 +403,69 @@ class PeriodProgramPricingTest extends TestCase
         $this->assertSame(33, (int) $row->quota);
         $this->assertFalse($row->is_offered);
         $this->assertSame([['name' => 'SPP', 'amount' => 4000000]], $row->re_registration_fee_details);
+    }
+
+    public function test_copy_can_be_limited_to_one_campus(): void
+    {
+        $admin = $this->makeUser('admin');
+        $program = $this->program();
+        $main = Campus::defaultId();
+        $other = Campus::create(['name' => 'Kampus Kedua Uji', 'code' => 'KDU', 'slug' => 'kampus-kedua-uji', 'is_active' => true])->id;
+        $source = $this->periodNamed('PMB Sumber', 2025);
+        $target = $this->periodNamed('PMB Tujuan', 2026, 'draft');
+
+        foreach ([[$source, 700000], [$target, 100000]] as [$period, $fee]) {
+            foreach ([$main, $other] as $campusId) {
+                PeriodProgram::updateOrCreate(
+                    ['period_id' => $period->id, 'program_id' => $program->id, 'campus_id' => $campusId],
+                    ['is_offered' => true, 'registration_fee' => $fee]
+                );
+            }
+        }
+        $fee = fn (int $campusId) => (int) PeriodProgram::where('period_id', $target->id)->where('campus_id', $campusId)->value('registration_fee');
+
+        $this->actingAs($admin)->post("/admin/periode/{$target->id}/biaya/salin", ['source_period_id' => $source->id, 'campus_id' => $other])
+            ->assertRedirect("/admin/periode/{$target->id}/biaya?campus={$other}")
+            ->assertSessionHas('success');
+        $this->assertSame(700000, $fee($other));
+        $this->assertSame(100000, $fee($main));
+
+        // Tanpa kampus berarti semua kampus.
+        $this->actingAs($admin)->post("/admin/periode/{$target->id}/biaya/salin", ['source_period_id' => $source->id, 'campus_id' => ''])
+            ->assertSessionHas('success');
+        $this->assertSame(700000, $fee($main));
+    }
+
+    public function test_copy_reports_when_the_source_has_nothing_for_that_campus(): void
+    {
+        $campus = Campus::create(['name' => 'Kampus Kosong Uji', 'code' => 'KSU', 'slug' => 'kampus-kosong-uji', 'is_active' => true]);
+        $source = $this->periodNamed('PMB Sumber', 2025);
+        $target = $this->periodNamed('PMB Tujuan', 2026, 'draft');
+        $this->terms($source, $this->program());
+
+        $this->actingAs($this->makeUser('admin'))
+            ->post("/admin/periode/{$target->id}/biaya/salin", ['source_period_id' => $source->id, 'campus_id' => $campus->id])
+            ->assertSessionHas('error', 'Tidak ada yang disalin. Periode "PMB Sumber" belum punya biaya untuk Kampus Kosong Uji.')
+            ->assertSessionMissing('success');
+    }
+
+    public function test_matrix_counts_registrants_whose_bill_would_change(): void
+    {
+        $program = $this->program();
+        $period = $this->periodNamed('PMB Terdampak', 2026);
+        $other = $this->periodNamed('PMB Lain', 2025);
+        $this->terms($period, $program);
+
+        foreach (['menunggu_pembayaran', 'diterima', 'daftar_ulang_selesai', 'ditolak'] as $status) {
+            $this->registration(null, $status, ['first_choice_program_id' => $program->id, 'period_id' => $period->id]);
+        }
+        $this->registration(null, 'diterima', ['first_choice_program_id' => $program->id, 'period_id' => $other->id]);
+
+        $this->actingAs($this->makeUser('admin'))->get("/admin/periode/{$period->id}/biaya")
+            ->assertOk()
+            ->assertViewHas('registrants', [Campus::defaultId() => [$program->id => ['billed' => 3, 'unpaid' => 1]]])
+            ->assertSee('3 pendaftar')
+            ->assertSee('Tagihan 3 pendaftar yang sudah ada');
     }
 
     // ── Penyiapan matriks ────────────────────────────────────────────────

@@ -20,7 +20,48 @@
     .fee-toggle-chevron.is-open { transform: rotate(180deg); }
     .fee-toggle-hint { color: #7A8794; font-size: 12px; font-weight: 500; }
     .fee-toggle-total { color: #3B404F; font-weight: 700; white-space: nowrap; }
+
+    /* Baris rincian: sejajar di desktop; di mobile nama selebar layar, nominal dan hapus di bawahnya. */
+    .fee-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 44px; gap: 8px; align-items: center; }
+    .fee-row-remove { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 20px; line-height: 1; }
+    .fee-row-remove:hover { background: #FEF2F2; }
+    .fee-row-remove:focus-visible { outline: 2px solid #0B41CB; outline-offset: 2px; }
+    @media (max-width: 767px) {
+        .fee-toggle { flex-direction: column; align-items: flex-start; gap: 4px; }
+        .fee-toggle-left { flex-wrap: nowrap; }
+        .fee-toggle-hint { white-space: nowrap; }
+        .fee-toggle-total { padding-left: 24px; }
+        .fee-row { grid-template-columns: minmax(0, 1fr) 44px; padding-bottom: 12px; border-bottom: 1px solid #EEF1F4; }
+        .fee-row-name { grid-column: 1 / -1; }
+    }
 </style>
+
+@php
+    $campusRegistrants = $registrants[$campus->id] ?? [];
+    // Pembanding untuk peringatan sebelum simpan: nilai di database, bukan isian form yang baru ditolak.
+    $impact = $programs->filter(fn ($program) => isset($campusRegistrants[$program->id]))->map(function ($program) use ($campusRegistrants, $period, $campus) {
+        $terms = $program->termsFor($period, $campus);
+
+        return [
+            'id' => $program->id, 'name' => $program->name,
+            'fee' => (int) $terms->registration_fee,
+            'total' => (int) $terms->re_registration_fee,
+            'minimum' => (int) $terms->re_registration_minimum_payment,
+        ] + $campusRegistrants[$program->id];
+    })->values();
+
+    // Pesan sebelum menyalin, per pilihan kampus ('' = semua kampus).
+    $copyWarning = function (string $scope, string $others, array $rows) {
+        $billed = collect($rows)->sum('billed');
+
+        return "Kuota, biaya, komisi, dan status ditawarkan untuk semua prodi di {$scope} akan ditimpa nilai dari periode sumber.{$others}"
+            . ($billed > 0 ? "\n\nTagihan {$billed} pendaftar yang sudah ada di periode ini bisa ikut berubah." : '')
+            . "\n\nTindakan ini tidak bisa dibatalkan. Lanjutkan?";
+    };
+    $copyWarnings = $campuses->mapWithKeys(fn ($c) => [
+        $c->id => $copyWarning($c->name, ' Kampus lain tidak berubah.', $registrants[$c->id] ?? []),
+    ])->put('', $copyWarning('semua kampus (' . $campuses->pluck('name')->implode(', ') . ')', '', collect($registrants)->flatten(1)->all()));
+@endphp
 
 <div class="mb-6 flex flex-col md:flex-row md:items-center gap-3">
     <a href="{{ route('admin.periods.index') }}" class="w-10 h-10 flex items-center justify-center rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-600 transition-colors shrink-0 decoration-none">
@@ -31,7 +72,7 @@
         <p class="mt-0.5 text-sm text-neutral-400">
             {{ $period->open_date->isoFormat('D MMM Y') }} &ndash; {{ $period->close_date->isoFormat('D MMM Y') }}
             &middot; {{ $period->phaseLabel() }}.
-            Pendaftar membaca nilai periode pendaftarannya sendiri, jadi perubahan di sini tidak mengubah periode lain.
+            Perubahan biaya juga berlaku untuk pendaftar yang sudah ada di periode ini. Periode lain tidak berubah.
         </p>
     </div>
 </div>
@@ -53,9 +94,10 @@
     </div>
 @else
     <div class="mb-6 bg-white p-4 rounded-lg border border-neutral-200">
-        <form action="{{ route('admin.periods.pricing.copy', $period->id) }}" method="POST"
+        <form action="{{ route('admin.periods.pricing.copy', ['id' => $period->id, 'campus' => $campus->id]) }}" method="POST"
               class="flex flex-col sm:flex-row gap-3 sm:items-end"
-              data-confirm="Nilai yang ada pada periode ini akan ditimpa oleh nilai dari periode yang dipilih. Lanjutkan?">
+              x-data="{ scope: @js((string) $campus->id), warnings: @js($copyWarnings) }"
+              data-confirm="{{ $copyWarnings[$campus->id] }}" :data-confirm="warnings[scope]">
             @csrf
             <div class="flex-1">
                 <x-input-label for="source_period_id" value="Salin biaya dan kuota dari periode" />
@@ -64,13 +106,18 @@
                                :options="['' => 'Pilih periode sumber'] + $otherPeriods->mapWithKeys(fn ($o) => [$o->id => $o->name . ' (' . $o->year . ')'])->all()" />
                 <x-input-error :messages="$errors->get('source_period_id')" />
             </div>
+            <div class="flex-1">
+                <x-input-label for="copy_campus_id" value="Untuk kampus" />
+                <x-select-menu id="copy_campus_id" name="campus_id" x-model="scope" :value="$campus->id"
+                               :options="$campuses->mapWithKeys(fn ($c) => [$c->id => $c->name])->all() + ['' => 'Semua kampus']" />
+            </div>
             <x-button type="submit" color="neutral" variant="outline">Salin Nilai</x-button>
         </form>
     </div>
 @endif
 
 <form action="{{ route('admin.periods.pricing.update', $period->id) }}" method="POST" id="pricing-form"
-      x-data="{ submitting: false }" @submit="submitting = true">
+      x-data="pricingForm(@js($impact))" @submit="guard($event)">
     @csrf
     @method('PUT')
     <input type="hidden" name="campus_id" value="{{ $campus->id }}">
@@ -101,6 +148,9 @@
                         <div class="text-sm font-bold text-neutral-900">{{ $program->name }}</div>
                         <div class="text-xs text-neutral-400">
                             {{ $program->faculty?->name }} &middot; {{ $program->registration_track === 'non_reguler' ? 'Non-Reguler' : 'Reguler' }}
+                            @if($billed = $campusRegistrants[$program->id]['billed'] ?? 0)
+                                &middot; {{ number_format($billed, 0, ',', '.') }} pendaftar
+                            @endif
                             @unless($program->is_active)
                                 &middot; <span class="text-warning-700 font-semibold">prodi nonaktif</span>
                             @endunless
@@ -152,13 +202,13 @@
 
                     <div x-show="open" x-cloak class="mt-3 space-y-2">
                         <template x-for="(item, index) in items" :key="index">
-                            <div class="flex gap-2 items-start">
-                                <x-text-input type="text" x-model="item.name" :name="'programs['.$program->id.'][fee_names][]'" maxlength="255" placeholder="Contoh: Dana Pengembangan Pendidikan" class="flex-1" />
-                                <input type="text" inputmode="numeric" autocomplete="off" name="programs[{{ $program->id }}][fee_amounts][]" placeholder="0"
+                            <div class="fee-row">
+                                <x-text-input type="text" x-model="item.name" :name="'programs['.$program->id.'][fee_names][]'" maxlength="255" aria-label="Nama rincian" placeholder="Contoh: Dana Pengembangan Pendidikan" class="fee-row-name" />
+                                <input type="text" inputmode="numeric" autocomplete="off" name="programs[{{ $program->id }}][fee_amounts][]" aria-label="Nominal rincian (Rp)" placeholder="0"
                                        :value="rupiah(item.amount)" @input="item.amount = moneyField($event.target)"
-                                       class="h-11 w-40 border rounded-lg px-3.5 text-sm text-neutral-900 placeholder-neutral-400 bg-white outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors border-neutral-300">
+                                       class="h-11 w-full border rounded-md px-3.5 text-base md:text-sm text-neutral-900 placeholder-neutral-400 bg-white outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors border-neutral-300">
                                 <button type="button" @click="items.splice(index, 1)" aria-label="Hapus rincian"
-                                        class="h-10 px-2 text-error hover:text-error-700 bg-transparent border-none cursor-pointer">&times;</button>
+                                        class="fee-row-remove text-error bg-transparent border-none cursor-pointer">&times;</button>
                             </div>
                         </template>
                         <button type="button" x-show="items.length < {{ $maxDetails }}" @click="items.push({ name: '', amount: '' })"
@@ -182,5 +232,45 @@
         </div>
     @endunless
 </form>
+
+<script>
+    // Biaya dibaca langsung oleh tagihan pendaftar, jadi beri tahu admin siapa yang terdampak sebelum menyimpan.
+    window.pricingForm = function (impact) {
+        return {
+            submitting: false,
+            confirmed: false,
+            affected(form) {
+                const data = new FormData(form);
+                const number = (value) => Number(String(value ?? '').replace(/\D/g, ''));
+
+                return impact.flatMap((program) => {
+                    const field = (name) => `programs[${program.id}][${name}]`;
+                    const total = data.getAll(field('fee_amounts') + '[]').reduce((sum, value) => sum + number(value), 0);
+                    const lines = [];
+
+                    if (total !== program.total || number(data.get(field('re_registration_minimum_payment'))) !== program.minimum) {
+                        lines.push(`• ${program.name}: ${program.billed} pendaftar (biaya daftar ulang)`);
+                    }
+                    if (program.unpaid > 0 && number(data.get(field('registration_fee'))) !== program.fee) {
+                        lines.push(`• ${program.name}: ${program.unpaid} pendaftar belum bayar (biaya pendaftaran)`);
+                    }
+
+                    return lines;
+                });
+            },
+            async guard(event) {
+                const lines = this.confirmed ? [] : this.affected(event.target);
+                if (lines.length === 0) { this.submitting = true; return; }
+
+                event.preventDefault();
+                const form = event.target;
+                if (await window.adminConfirm('Biaya baru juga berlaku untuk pendaftar yang sudah ada:\n\n' + lines.join('\n') + '\n\nTagihan mereka ikut berubah. Simpan?')) {
+                    this.confirmed = true;
+                    form.requestSubmit();
+                }
+            },
+        };
+    };
+</script>
 
 @endsection

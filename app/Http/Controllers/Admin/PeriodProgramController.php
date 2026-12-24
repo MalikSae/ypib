@@ -7,6 +7,8 @@ use App\Models\Campus;
 use App\Models\PeriodProgram;
 use App\Models\PmbPeriod;
 use App\Models\Program;
+use App\Models\Registration;
+use App\Models\Scopes\CampusScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +36,10 @@ class PeriodProgramController extends Controller
         $otherPeriods = PmbPeriod::where('id', '!=', $period->id)
             ->orderByDesc('open_date')->orderByDesc('id')->get();
 
+        $registrants = $this->registrantCounts($period);
+
         return view('admin.periods.pricing', [
+            'registrants'  => $registrants,
             'period'       => $period,
             'campus'       => $campus,
             'campuses'     => $campuses,
@@ -137,20 +142,57 @@ class PeriodProgramController extends Controller
 
         $data = $request->validate([
             'source_period_id' => 'required|integer|exists:pmb_periods,id|different:' . $period->id,
+            'campus_id'        => 'nullable|integer|exists:campuses,id', // kosong = semua kampus
         ]);
 
         $source = PmbPeriod::findOrFail($data['source_period_id']);
-        $copied = PeriodProgram::copyBetween($source, $period, true);
+        $campus = isset($data['campus_id']) ? Campus::findOrFail($data['campus_id']) : null;
+        $scope = $campus?->name ?? 'semua kampus';
+        $back = redirect()->route('admin.periods.pricing', ['id' => $period->id, 'campus' => $request->query('campus', $campus?->id)]);
+
+        $copied = PeriodProgram::copyBetween($source, $period, true, $campus?->id);
+
+        if ($copied === 0) {
+            return $back->with('error', "Tidak ada yang disalin. Periode \"{$source->name}\" belum punya biaya untuk {$scope}.");
+        }
 
         Log::info('PMB period pricing copied', [
             'period_id' => $period->id,
             'source_id' => $source->id,
+            'campus_id' => $campus?->id,
             'programs'  => $copied,
             'by_user'   => Auth::id(),
         ]);
 
-        return redirect()->route('admin.periods.pricing', $period->id)
-            ->with('success', "Nilai {$copied} prodi disalin dari \"{$source->name}\". Periksa lalu simpan bila ada penyesuaian.");
+        return $back->with('success', "Nilai {$copied} prodi ({$scope}) disalin dari \"{$source->name}\". Periksa lalu simpan bila ada penyesuaian.");
+    }
+
+    /**
+     * Pendaftar yang tagihannya ikut berubah bila biaya periode ini diubah, per kampus lalu per prodi.
+     * `billed`: semua selain yang ditolak (daftar ulang selesai pun bisa masih punya sisa tagihan).
+     * `unpaid`: yang belum membayar biaya pendaftaran.
+     *
+     * @return array<int, array<int, array{billed: int, unpaid: int}>>
+     */
+    private function registrantCounts(PmbPeriod $period): array
+    {
+        $counts = [];
+
+        Registration::withoutGlobalScope(CampusScope::class)
+            ->where('period_id', $period->id)
+            ->whereNotNull('first_choice_program_id')
+            ->where('status', '!=', 'ditolak')
+            ->selectRaw('campus_id, first_choice_program_id, status, count(*) as total')
+            ->groupBy('campus_id', 'first_choice_program_id', 'status')
+            ->toBase()->get()
+            ->each(function ($row) use (&$counts) {
+                $entry = &$counts[Campus::idOf($row->campus_id)][$row->first_choice_program_id];
+                $entry ??= ['billed' => 0, 'unpaid' => 0];
+                $entry['billed'] += (int) $row->total;
+                $entry['unpaid'] += $row->status === 'menunggu_pembayaran' ? (int) $row->total : 0;
+            });
+
+        return $counts;
     }
 
     /**

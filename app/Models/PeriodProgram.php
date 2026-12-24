@@ -95,12 +95,17 @@ class PeriodProgram extends Model
     /**
      * Salin matriks dari satu periode ke periode lain. Baris yang sudah ada di tujuan ditimpa
      * hanya bila $overwrite; prodi yang belum punya baris di sumber diisi dari `programs`.
+     * $campusId membatasi salinan ke satu kampus (null = semua kampus).
      */
-    public static function copyBetween(PmbPeriod $from, PmbPeriod $to, bool $overwrite = false): int
+    public static function copyBetween(PmbPeriod $from, PmbPeriod $to, bool $overwrite = false, ?int $campusId = null): int
     {
         $copied = 0;
 
-        foreach (static::where('period_id', $from->id)->get() as $source) {
+        $sources = static::where('period_id', $from->id)
+            ->when($campusId, fn ($q) => $q->where('campus_id', $campusId))
+            ->get();
+
+        foreach ($sources as $source) {
             $target = static::where('period_id', $to->id)
                 ->where('program_id', $source->program_id)
                 ->where('campus_id', $source->campus_id)
