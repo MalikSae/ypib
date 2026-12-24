@@ -149,7 +149,7 @@
                     <div x-show="open" x-cloak class="mt-3 space-y-2">
                         <template x-for="(item, index) in items" :key="index">
                             <div class="flex gap-2 items-start">
-                                <x-text-input type="text" x-model="item.name" :name="'programs[{{ $program->id }}][fee_names][]'" placeholder="Contoh: Dana Pengembangan Pendidikan" class="flex-1" />
+                                <x-text-input type="text" x-model="item.name" :name="'programs['.$program->id.'][fee_names][]'" placeholder="Contoh: Dana Pengembangan Pendidikan" class="flex-1" />
                                 <input type="text" inputmode="numeric" autocomplete="off" name="programs[{{ $program->id }}][fee_amounts][]" placeholder="0"
                                        :value="rupiah(item.amount)" @input="item.amount = Number(moneyField($event.target)) || 0"
                                        class="h-11 w-40 border rounded-lg px-3.5 text-sm text-neutral-900 placeholder-neutral-400 bg-white outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors border-neutral-300">

@@ -254,6 +254,18 @@ class PeriodProgramPricingTest extends TestCase
         ], $row->re_registration_fee_details);
     }
 
+    public function test_matrix_form_names_every_fee_detail_field_with_its_program_id(): void
+    {
+        $program = $this->program();
+        $period = $this->periodNamed('PMB Form Rincian', 2026, 'draft');
+        $this->terms($period, $program, ['re_registration_fee_details' => [['name' => 'SPP', 'amount' => 4000000]]]);
+
+        $this->actingAs($this->makeUser('admin'))->get("/admin/periode/{$period->id}/biaya")
+            ->assertOk()
+            ->assertSee("name=\"programs[{$program->id}][fee_names][]\"", false)
+            ->assertSee("name=\"programs[{$program->id}][fee_amounts][]\"", false);
+    }
+
     public function test_unchecked_offer_flag_is_saved_as_not_offered(): void
     {
         $admin = $this->makeUser('admin');
