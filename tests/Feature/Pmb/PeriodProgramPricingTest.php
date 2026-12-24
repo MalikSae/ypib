@@ -235,7 +235,7 @@ class PeriodProgramPricingTest extends TestCase
 
         $payload = $this->payload($program, [
             'fee_names'   => ['Dana Pengembangan', 'SPP Semester 1', ''],
-            'fee_amounts' => ['5.000.000', '2500000', '999'],
+            'fee_amounts' => ['5.000.000', '2500000', ''],
         ]);
 
         $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya", $payload)->assertSessionHas('success');
@@ -264,6 +264,73 @@ class PeriodProgramPricingTest extends TestCase
             ->assertOk()
             ->assertSee("name=\"programs[{$program->id}][fee_names][]\"", false)
             ->assertSee("name=\"programs[{$program->id}][fee_amounts][]\"", false);
+    }
+
+    public function test_an_incomplete_fee_detail_row_is_rejected_with_a_visible_message(): void
+    {
+        $admin = $this->makeUser('admin');
+        $program = $this->program(['name' => 'Prodi Rincian Uji']);
+        $period = $this->periodNamed('PMB Baris', 2026, 'draft');
+        $this->terms($period, $program, ['re_registration_fee' => 4000000, 're_registration_fee_details' => [['name' => 'SPP', 'amount' => 4000000]]]);
+        $url = "/admin/periode/{$period->id}/biaya";
+
+        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload($program, [
+            'fee_names'   => ['SPP', 'Seragam', ''],
+            'fee_amounts' => ['4000000', '', '750000'],
+        ]))
+            ->assertOk()
+            ->assertSee('Belum ada perubahan yang disimpan. Periksa isian pada: Prodi Rincian Uji.')
+            ->assertSee('Baris 2: nominal belum diisi. Isi 0 bila gratis.')
+            ->assertSee('Baris 3: nama rincian belum diisi.')
+            ->assertSee('open: true', false);
+
+        $this->assertSame(4000000, (int) PeriodProgram::where('period_id', $period->id)->value('re_registration_fee'));
+    }
+
+    public function test_too_many_or_too_long_fee_details_are_rejected_with_a_visible_message(): void
+    {
+        $admin = $this->makeUser('admin');
+        $program = $this->program();
+        $period = $this->periodNamed('PMB Batas', 2026, 'draft');
+        $url = "/admin/periode/{$period->id}/biaya";
+
+        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload($program, [
+            'fee_names' => array_fill(0, 21, 'SPP'), 'fee_amounts' => array_fill(0, 21, '1000'),
+        ]))->assertOk()->assertSee('Rincian biaya maksimal 20 komponen.');
+
+        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload($program, [
+            'fee_names' => [str_repeat('a', 256)], 'fee_amounts' => ['1000'],
+        ]))->assertOk()->assertSee('Baris 1: nama rincian maksimal 255 karakter.');
+    }
+
+    public function test_a_free_fee_detail_is_kept(): void
+    {
+        $program = $this->program();
+        $period = $this->periodNamed('PMB Gratis', 2026, 'draft');
+
+        $this->actingAs($this->makeUser('admin'))->put("/admin/periode/{$period->id}/biaya", $this->payload($program, [
+            'fee_names' => ['Jaket'], 'fee_amounts' => ['0'],
+        ]))->assertSessionHasNoErrors();
+
+        $this->assertSame([['name' => 'Jaket', 'amount' => 0]], PeriodProgram::where('period_id', $period->id)->first()->re_registration_fee_details);
+    }
+
+    public function test_removed_fee_details_stay_removed_after_another_field_is_rejected(): void
+    {
+        $admin = $this->makeUser('admin');
+        $program = $this->program();
+        $period = $this->periodNamed('PMB Hapus Rincian', 2026, 'draft');
+        $this->terms($period, $program, ['re_registration_fee_details' => [['name' => 'Rincian Lama', 'amount' => 4000000]]]);
+        $url = "/admin/periode/{$period->id}/biaya";
+
+        $this->actingAs($admin)->get($url)->assertSee('Rincian Lama');
+
+        $this->actingAs($admin)->from($url)->followingRedirects()
+            ->put($url, $this->payload($program, ['quota' => '100001']))
+            ->assertOk()
+            ->assertSee('Belum ada perubahan yang disimpan.')
+            ->assertSee('Kuota tidak boleh lebih besar dari 100000.')
+            ->assertDontSee('Rincian Lama');
     }
 
     public function test_unchecked_offer_flag_is_saved_as_not_offered(): void

@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * Biaya, kuota, dan komisi per prodi pada satu periode (PLAN_MULTI_PERIODE.md T3b, K6).
@@ -40,6 +41,7 @@ class PeriodProgramController extends Controller
             'programs'     => $programs,
             'otherPeriods' => $otherPeriods,
             'readOnly'     => $period->isArchived(),
+            'maxDetails'   => self::MAX_FEE_DETAILS,
         ]);
     }
 
@@ -52,7 +54,7 @@ class PeriodProgramController extends Controller
                 ->with('error', 'Periode yang diarsipkan hanya baca. Buka kembali periode ini sebelum mengubah biaya.');
         }
 
-        $request->validate([
+        $validator = Validator::make($request->all(), [
             'campus_id'                                  => 'nullable|integer|exists:campuses,id',
             'programs'                                   => 'required|array|min:1',
             'programs.*.quota'                           => 'required|integer|min:0|max:100000',
@@ -61,10 +63,29 @@ class PeriodProgramController extends Controller
             'programs.*.referral_reward_amount'          => 'required|integer|min:0|max:2000000000',
             'programs.*.re_registration_reward_amount'   => 'required|integer|min:0|max:2000000000',
             'programs.*.fee_names'                       => 'nullable|array|max:' . self::MAX_FEE_DETAILS,
-            'programs.*.fee_names.*'                     => 'nullable|string|max:255',
+            // Nama dan nominal berpasangan; baris yang kosong keduanya diabaikan.
+            'programs.*.fee_names.*'                     => 'nullable|required_with:programs.*.fee_amounts.*|string|max:255',
             'programs.*.fee_amounts'                     => 'nullable|array|max:' . self::MAX_FEE_DETAILS,
-            'programs.*.fee_amounts.*'                   => 'nullable|string|max:20',
+            'programs.*.fee_amounts.*'                   => 'nullable|required_with:programs.*.fee_names.*|string|max:20',
+        ], [
+            'programs.*.fee_names.max'               => 'Rincian biaya maksimal :max komponen.',
+            'programs.*.fee_names.*.required_with'   => 'Baris :second-position: nama rincian belum diisi.',
+            'programs.*.fee_names.*.max'             => 'Baris :second-position: nama rincian maksimal :max karakter.',
+            'programs.*.fee_amounts.max'             => 'Rincian biaya maksimal :max komponen.',
+            'programs.*.fee_amounts.*.required_with' => 'Baris :second-position: nominal belum diisi. Isi 0 bila gratis.',
+            'programs.*.fee_amounts.*.max'           => 'Baris :second-position: nominal terlalu panjang.',
+        ], [
+            'programs.*.quota'                           => 'Kuota',
+            'programs.*.registration_fee'                => 'Biaya pendaftaran',
+            'programs.*.re_registration_minimum_payment' => 'Minimal DP daftar ulang',
+            'programs.*.referral_reward_amount'          => 'Komisi pendaftaran',
+            'programs.*.re_registration_reward_amount'   => 'Komisi daftar ulang',
         ]);
+
+        if ($validator->fails()) {
+            return back()->withErrors($validator)->withInput()
+                ->with('error', $this->rejectedMessage($validator->errors()->keys()));
+        }
 
         $input = $request->input('programs');
         $knownIds = Program::whereIn('id', array_map('intval', array_keys($input)))->pluck('id')->all();
@@ -133,7 +154,21 @@ class PeriodProgramController extends Controller
     }
 
     /**
-     * Rincian biaya daftar ulang dari baris form (nama + nominal). Baris tanpa nama dibuang;
+     * Pesan di atas halaman saat simpanan ditolak: menyebut prodinya, karena form ini panjang.
+     *
+     * @param array<int, string> $errorKeys
+     */
+    private function rejectedMessage(array $errorKeys): string
+    {
+        $ids = collect($errorKeys)->map(fn ($key) => (int) (explode('.', $key)[1] ?? 0))->unique();
+        $names = Program::whereIn('id', $ids)->orderBy('name')->pluck('name');
+
+        return 'Belum ada perubahan yang disimpan. '
+            . ($names->isEmpty() ? 'Muat ulang halaman lalu coba lagi.' : 'Periksa isian pada: ' . $names->implode(', ') . '.');
+    }
+
+    /**
+     * Rincian biaya daftar ulang dari baris form (nama + nominal). Baris kosong dibuang;
      * total biaya daftar ulang selalu dihitung dari rincian.
      *
      * @return array{0: array<int, array{name: string, amount: int}>, 1: int}

@@ -81,17 +81,21 @@
                 $terms = $program->termsFor($period, $campus);
                 // Kampus selain bawaan: prodi baru ditawarkan setelah admin mencentangnya.
                 $offeredNow = ($terms->exists || $campus->is_default) ? (bool) $terms->is_offered : false;
-                $details = old("programs.{$program->id}.fee_names")
-                    ? collect(old("programs.{$program->id}.fee_names"))->map(fn ($n, $i) => [
-                        'name' => $n, 'amount' => (int) preg_replace('/\D/', '', (string) (old("programs.{$program->id}.fee_amounts")[$i] ?? 0)),
-                    ])->values()->all()
-                    : ($terms->re_registration_fee_details ?? []);
                 $key = "programs.{$program->id}";
+                // Isian lama dipakai walau rinciannya kosong: baris yang sudah dihapus admin tidak boleh muncul lagi.
+                $oldRow = old($key);
+                $details = $oldRow === null
+                    ? ($terms->re_registration_fee_details ?? [])
+                    : collect($oldRow['fee_names'] ?? [])->map(fn ($name, $i) => [
+                        'name' => (string) $name, 'amount' => preg_replace('/\D/', '', (string) ($oldRow['fee_amounts'][$i] ?? '')),
+                    ])->values()->all();
+                $detailErrors = collect(['fee_names', 'fee_names.*', 'fee_amounts', 'fee_amounts.*'])
+                    ->flatMap(fn ($field) => $errors->get("{$key}.{$field}"))->flatten()->unique()->sort(SORT_NATURAL)->values()->all();
             @endphp
 
             {{-- div biasa (bukan x-card): @js tidak diproses di dalam atribut komponen Blade --}}
             <div class="bg-white overflow-hidden rounded-lg border border-neutral-200 p-5"
-                 x-data="{ open: false, items: @js($details), get total() { return this.items.reduce((a, i) => a + (parseInt(i.amount) || 0), 0); } }">
+                 x-data="{ open: @js($detailErrors !== []), items: @js($details), get total() { return this.items.reduce((a, i) => a + (parseInt(i.amount) || 0), 0); } }">
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
                     <div>
                         <div class="text-sm font-bold text-neutral-900">{{ $program->name }}</div>
@@ -149,19 +153,20 @@
                     <div x-show="open" x-cloak class="mt-3 space-y-2">
                         <template x-for="(item, index) in items" :key="index">
                             <div class="flex gap-2 items-start">
-                                <x-text-input type="text" x-model="item.name" :name="'programs['.$program->id.'][fee_names][]'" placeholder="Contoh: Dana Pengembangan Pendidikan" class="flex-1" />
+                                <x-text-input type="text" x-model="item.name" :name="'programs['.$program->id.'][fee_names][]'" maxlength="255" placeholder="Contoh: Dana Pengembangan Pendidikan" class="flex-1" />
                                 <input type="text" inputmode="numeric" autocomplete="off" name="programs[{{ $program->id }}][fee_amounts][]" placeholder="0"
-                                       :value="rupiah(item.amount)" @input="item.amount = Number(moneyField($event.target)) || 0"
+                                       :value="rupiah(item.amount)" @input="item.amount = moneyField($event.target)"
                                        class="h-11 w-40 border rounded-lg px-3.5 text-sm text-neutral-900 placeholder-neutral-400 bg-white outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors border-neutral-300">
                                 <button type="button" @click="items.splice(index, 1)" aria-label="Hapus rincian"
                                         class="h-10 px-2 text-error hover:text-error-700 bg-transparent border-none cursor-pointer">&times;</button>
                             </div>
                         </template>
-                        <button type="button" @click="items.push({ name: '', amount: 0 })"
+                        <button type="button" x-show="items.length < {{ $maxDetails }}" @click="items.push({ name: '', amount: '' })"
                                 class="text-sm font-semibold text-primary-600 hover:text-primary-700 bg-transparent border-none cursor-pointer">
                             + Tambah rincian
                         </button>
-                        <p class="text-xs text-neutral-400">Total biaya daftar ulang dihitung otomatis dari rincian di atas.</p>
+                        <x-input-error :messages="$detailErrors" />
+                        <p class="text-xs text-neutral-400">Total biaya daftar ulang dihitung otomatis dari rincian di atas. Maksimal {{ $maxDetails }} komponen.</p>
                     </div>
                 </div>
             </div>
