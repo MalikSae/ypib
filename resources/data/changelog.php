@@ -13,6 +13,23 @@
 return [
     [
         'date'    => '2026-12-25',
+        'title'   => 'Tampilan baru Biaya & Kuota',
+        'commit'  => 'bbc1c4e',
+        'sections' => [
+            'Daftar prodi' => [
+                'Kuota, biaya, komisi, dan jumlah pendaftar semua prodi tampil dalam satu tabel ringkas. Di HP tampil sebagai kartu.',
+                'Prodi yang tidak ditawarkan dipisah ke tab sendiri.',
+                'Salin dari periode lain kini dibuka lewat tombol di kanan atas.',
+            ],
+            'Ubah biaya' => [
+                'Tiap prodi punya halaman ubah sendiri dan disimpan satu per satu, jadi isian yang salah tidak lagi menahan prodi lain.',
+                'Minimal DP tampil di bawah total beserta persentasenya, dengan peringatan bila melebihi total.',
+                'Rincian biaya bisa disalin dari prodi lain, dan rincian yang terhapus bisa diurungkan sebelum disimpan.',
+            ],
+        ],
+    ],
+    [
+        'date'    => '2026-12-25',
         'title'   => 'Peringatan sebelum mengubah atau menyalin biaya',
         'commit'  => 'cfcb077',
         'sections' => [
