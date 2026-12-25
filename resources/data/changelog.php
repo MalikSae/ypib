@@ -13,6 +13,20 @@
 return [
     [
         'date'    => '2026-12-25',
+        'title'   => 'Pendaftar dipisah per periode',
+        'commit'  => 'ab40c0c',
+        'sections' => [
+            'Data Pendaftar' => [
+                'Pendaftar bernomor PMB-2026 kini berada di periode 2026/2027. Yang bernomor PMB-2027 dan yang belum bernomor tetap di 2027/2028.',
+                'Untuk berpindah periode, pakai pilihan Periode di kanan atas. Pilihan ini juga berlaku untuk dashboard, rekap, dan ekspor.',
+            ],
+            'Penerimaan' => [
+                'Pengelola sistem kini bisa menerima banyak pendaftar dalam satu periode sekaligus, lengkap dengan nomor surat kelulusan dan riwayatnya. Penerimaan ini tidak membuat komisi.',
+            ],
+        ],
+    ],
+    [
+        'date'    => '2026-12-25',
         'title'   => 'Tampilan baru Biaya & Kuota',
         'commit'  => 'bbc1c4e',
         'sections' => [
