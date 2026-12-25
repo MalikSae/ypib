@@ -56,6 +56,12 @@ class PeriodProgram extends Model
         return $this->belongsTo(Campus::class, 'campus_id');
     }
 
+    /** Kampus selain bawaan: prodi baru ditawarkan setelah admin mengaturnya (punya baris tersimpan). */
+    public function offeredAt(Campus $campus): bool
+    {
+        return ($this->exists || $campus->is_default) && $this->is_offered;
+    }
+
     /** Baris tanpa kampus eksplisit (kode lama) menjadi milik kampus bawaan. */
     protected static function booted(): void
     {

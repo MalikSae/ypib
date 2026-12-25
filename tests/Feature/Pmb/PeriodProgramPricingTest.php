@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Pmb;
 
+use App\Livewire\Admin\PeriodPricingList;
 use App\Livewire\RegistrationForm;
 use App\Models\Campus;
 use App\Models\PeriodProgram;
@@ -55,16 +56,17 @@ class PeriodProgramPricingTest extends TestCase
         );
     }
 
-    private function payload(Program $program, array $values = []): array
+    private function payload(array $values = []): array
     {
-        return ['programs' => [$program->id => array_merge([
+        return array_merge([
+            'campus_id'                       => Campus::defaultId(),
             'is_offered'                      => '1',
             'quota'                           => '10',
             'registration_fee'                => '300000',
             're_registration_minimum_payment' => '1000000',
             'referral_reward_amount'          => '75000',
             're_registration_reward_amount'   => '500000',
-        ], $values)]];
+        ], $values);
     }
 
     // ── Pembacaan per periode ────────────────────────────────────────────
@@ -100,7 +102,7 @@ class PeriodProgramPricingTest extends TestCase
         $registration = $this->registration(null, 'menunggu_pembayaran', ['first_choice_program_id' => $program->id, 'period_id' => $old->id]);
 
         $this->actingAs($admin)
-            ->put("/admin/periode/{$new->id}/biaya", $this->payload($program, ['registration_fee' => '999000']))
+            ->put("/admin/periode/{$new->id}/biaya/{$program->id}", $this->payload(['registration_fee' => '999000']))
             ->assertSessionHasNoErrors();
 
         $this->assertSame(999000, (int) PeriodProgram::where('period_id', $new->id)->first()->registration_fee);
@@ -215,31 +217,34 @@ class PeriodProgramPricingTest extends TestCase
 
     // ── Matriks admin ────────────────────────────────────────────────────
 
-    public function test_only_staff_can_open_or_save_the_pricing_matrix(): void
+    public function test_only_staff_can_open_or_save_period_pricing(): void
     {
         $program = $this->program();
         $period = $this->periodNamed('PMB Akses', 2026);
 
         $student = $this->makeUser('mahasiswa');
         $this->actingAs($student)->get("/admin/periode/{$period->id}/biaya")->assertForbidden();
-        $this->actingAs($student)->put("/admin/periode/{$period->id}/biaya", $this->payload($program))->assertForbidden();
+        $this->actingAs($student)->get("/admin/periode/{$period->id}/biaya/{$program->id}")->assertForbidden();
+        $this->actingAs($student)->put("/admin/periode/{$period->id}/biaya/{$program->id}", $this->payload())->assertForbidden();
 
         $this->actingAs($this->makeUser('operator'))->get("/admin/periode/{$period->id}/biaya")
             ->assertOk()->assertSee('Biaya &amp; Kuota', false)->assertSee($program->name);
     }
 
-    public function test_saving_the_matrix_stores_values_and_computes_total_from_details(): void
+    public function test_saving_a_program_stores_values_and_computes_total_from_details(): void
     {
         $admin = $this->makeUser('admin');
         $program = $this->program();
         $period = $this->periodNamed('PMB Simpan', 2026, 'draft');
 
-        $payload = $this->payload($program, [
+        $payload = $this->payload([
             'fee_names'   => ['Dana Pengembangan', 'SPP Semester 1', ''],
             'fee_amounts' => ['5.000.000', '2500000', ''],
         ]);
 
-        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya", $payload)->assertSessionHas('success');
+        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya/{$program->id}", $payload)
+            ->assertRedirect("/admin/periode/{$period->id}/biaya?campus=" . Campus::defaultId())
+            ->assertSessionHas('success');
 
         $row = PeriodProgram::where('period_id', $period->id)->where('program_id', $program->id)->firstOrFail();
         $this->assertTrue($row->is_offered);
@@ -255,35 +260,99 @@ class PeriodProgramPricingTest extends TestCase
         ], $row->re_registration_fee_details);
     }
 
-    public function test_matrix_form_names_every_fee_detail_field_with_its_program_id(): void
+    public function test_form_submits_every_fee_detail_field(): void
     {
         $program = $this->program();
         $period = $this->periodNamed('PMB Form Rincian', 2026, 'draft');
         $this->terms($period, $program, ['re_registration_fee_details' => [['name' => 'SPP', 'amount' => 4000000]]]);
 
-        $this->actingAs($this->makeUser('admin'))->get("/admin/periode/{$period->id}/biaya")
+        $this->actingAs($this->makeUser('admin'))->get("/admin/periode/{$period->id}/biaya/{$program->id}")
             ->assertOk()
-            ->assertSee("name=\"programs[{$program->id}][fee_names][]\"", false)
-            ->assertSee("name=\"programs[{$program->id}][fee_amounts][]\"", false);
+            ->assertSee('name="fee_names[]"', false)
+            ->assertSee('name="fee_amounts[]"', false);
+    }
+
+    public function test_saving_one_program_leaves_other_programs_and_campuses_alone(): void
+    {
+        $program = $this->program();
+        $neighbour = $this->program();
+        $period = $this->periodNamed('PMB Satu Prodi', 2026, 'draft');
+        $campus = Campus::create(['name' => 'Kampus Kedua Uji', 'code' => 'KDU', 'slug' => 'kampus-kedua-uji', 'is_active' => true]);
+        $this->terms($period, $program);
+        $this->terms($period, $neighbour);
+
+        $this->actingAs($this->makeUser('admin'))
+            ->put("/admin/periode/{$period->id}/biaya/{$program->id}", $this->payload(['campus_id' => $campus->id, 'registration_fee' => '999000']))
+            ->assertSessionHasNoErrors();
+
+        $fee = fn (Program $p, int $campusId) => (int) PeriodProgram::where('period_id', $period->id)
+            ->where('program_id', $p->id)->where('campus_id', $campusId)->value('registration_fee');
+        $this->assertSame(999000, $fee($program, $campus->id));
+        $this->assertSame(250000, $fee($program, Campus::defaultId()));
+        $this->assertSame(250000, $fee($neighbour, Campus::defaultId()));
+    }
+
+    public function test_form_offers_fee_details_of_other_programs_to_copy(): void
+    {
+        $program = $this->program();
+        $source = $this->program(['name' => 'Prodi Sumber Rincian']);
+        $this->program(['name' => 'Prodi Tanpa Rincian']);
+        $period = $this->periodNamed('PMB Salin Rincian', 2026, 'draft');
+        $this->terms($period, $source, ['re_registration_fee_details' => [['name' => 'Almamater', 'amount' => 350000]]]);
+
+        $this->actingAs($this->makeUser('admin'))->get("/admin/periode/{$period->id}/biaya/{$program->id}")
+            ->assertOk()
+            ->assertViewHas('sources', fn ($sources) => $sources->all() === [
+                ['id' => $source->id, 'name' => 'Prodi Sumber Rincian', 'items' => [['name' => 'Almamater', 'amount' => 350000]]],
+            ]);
+    }
+
+    public function test_list_separates_programs_that_are_not_offered(): void
+    {
+        $offered = $this->program(['name' => 'Prodi Dibuka Uji']);
+        $closed = $this->program(['name' => 'Prodi Ditutup Uji']);
+        $period = $this->periodNamed('PMB Tab', 2026, 'draft');
+        $campus = Campus::create(['name' => 'Kampus Kedua Uji', 'code' => 'KDU', 'slug' => 'kampus-kedua-uji', 'is_active' => true]);
+        $this->terms($period, $offered);
+        $this->terms($period, $closed, ['is_offered' => false]);
+        $admin = $this->makeUser('admin');
+
+        Livewire::actingAs($admin)->test(PeriodPricingList::class, ['periodId' => $period->id, 'campusId' => Campus::defaultId()])
+            ->assertSee('Prodi Dibuka Uji')->assertDontSee('Prodi Ditutup Uji')
+            ->call('setTab', 'tidak')
+            ->assertSee('Prodi Ditutup Uji')->assertDontSee('Prodi Dibuka Uji');
+
+        // Kampus lain: prodi yang belum pernah diatur dianggap tidak ditawarkan.
+        Livewire::actingAs($admin)->test(PeriodPricingList::class, ['periodId' => $period->id, 'campusId' => $campus->id])
+            ->assertDontSee('Prodi Dibuka Uji')
+            ->call('setTab', 'tidak')->assertSee('Prodi Dibuka Uji');
+    }
+
+    public function test_list_component_is_for_global_staff_only(): void
+    {
+        $period = $this->periodNamed('PMB Akses Daftar', 2026);
+        $params = ['periodId' => $period->id, 'campusId' => Campus::defaultId()];
+
+        Livewire::actingAs($this->makeUser('mahasiswa'))->test(PeriodPricingList::class, $params)->assertForbidden();
+        Livewire::actingAs($this->makeUser('admin', ['campus_id' => Campus::defaultId()]))->test(PeriodPricingList::class, $params)->assertForbidden();
     }
 
     public function test_an_incomplete_fee_detail_row_is_rejected_with_a_visible_message(): void
     {
         $admin = $this->makeUser('admin');
-        $program = $this->program(['name' => 'Prodi Rincian Uji']);
+        $program = $this->program();
         $period = $this->periodNamed('PMB Baris', 2026, 'draft');
         $this->terms($period, $program, ['re_registration_fee' => 4000000, 're_registration_fee_details' => [['name' => 'SPP', 'amount' => 4000000]]]);
-        $url = "/admin/periode/{$period->id}/biaya";
+        $url = "/admin/periode/{$period->id}/biaya/{$program->id}";
 
-        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload($program, [
+        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload([
             'fee_names'   => ['SPP', 'Seragam', ''],
             'fee_amounts' => ['4000000', '', '750000'],
         ]))
             ->assertOk()
-            ->assertSee('Belum ada perubahan yang disimpan. Periksa isian pada: Prodi Rincian Uji.')
+            ->assertSee('Belum ada perubahan yang disimpan. Periksa isian yang ditandai merah.')
             ->assertSee('Baris 2: nominal belum diisi. Isi 0 bila gratis.')
-            ->assertSee('Baris 3: nama rincian belum diisi.')
-            ->assertSee('open: true', false);
+            ->assertSee('Baris 3: nama rincian belum diisi.');
 
         $this->assertSame(4000000, (int) PeriodProgram::where('period_id', $period->id)->value('re_registration_fee'));
     }
@@ -293,13 +362,13 @@ class PeriodProgramPricingTest extends TestCase
         $admin = $this->makeUser('admin');
         $program = $this->program();
         $period = $this->periodNamed('PMB Batas', 2026, 'draft');
-        $url = "/admin/periode/{$period->id}/biaya";
+        $url = "/admin/periode/{$period->id}/biaya/{$program->id}";
 
-        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload($program, [
+        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload([
             'fee_names' => array_fill(0, 21, 'SPP'), 'fee_amounts' => array_fill(0, 21, '1000'),
         ]))->assertOk()->assertSee('Rincian biaya maksimal 20 komponen.');
 
-        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload($program, [
+        $this->actingAs($admin)->from($url)->followingRedirects()->put($url, $this->payload([
             'fee_names' => [str_repeat('a', 256)], 'fee_amounts' => ['1000'],
         ]))->assertOk()->assertSee('Baris 1: nama rincian maksimal 255 karakter.');
     }
@@ -309,7 +378,7 @@ class PeriodProgramPricingTest extends TestCase
         $program = $this->program();
         $period = $this->periodNamed('PMB Gratis', 2026, 'draft');
 
-        $this->actingAs($this->makeUser('admin'))->put("/admin/periode/{$period->id}/biaya", $this->payload($program, [
+        $this->actingAs($this->makeUser('admin'))->put("/admin/periode/{$period->id}/biaya/{$program->id}", $this->payload([
             'fee_names' => ['Jaket'], 'fee_amounts' => ['0'],
         ]))->assertSessionHasNoErrors();
 
@@ -322,12 +391,12 @@ class PeriodProgramPricingTest extends TestCase
         $program = $this->program();
         $period = $this->periodNamed('PMB Hapus Rincian', 2026, 'draft');
         $this->terms($period, $program, ['re_registration_fee_details' => [['name' => 'Rincian Lama', 'amount' => 4000000]]]);
-        $url = "/admin/periode/{$period->id}/biaya";
+        $url = "/admin/periode/{$period->id}/biaya/{$program->id}";
 
         $this->actingAs($admin)->get($url)->assertSee('Rincian Lama');
 
         $this->actingAs($admin)->from($url)->followingRedirects()
-            ->put($url, $this->payload($program, ['quota' => '100001']))
+            ->put($url, $this->payload(['quota' => '100001']))
             ->assertOk()
             ->assertSee('Belum ada perubahan yang disimpan.')
             ->assertSee('Kuota tidak boleh lebih besar dari 100000.')
@@ -341,38 +410,39 @@ class PeriodProgramPricingTest extends TestCase
         $period = $this->periodNamed('PMB Ofer Off', 2026, 'draft');
 
         $this->actingAs($admin)
-            ->put("/admin/periode/{$period->id}/biaya", $this->payload($program, ['is_offered' => '0']))
+            ->put("/admin/periode/{$period->id}/biaya/{$program->id}", $this->payload(['is_offered' => '0']))
             ->assertSessionHasNoErrors();
 
         $this->assertFalse((bool) PeriodProgram::where('period_id', $period->id)->first()->is_offered);
+        $this->actingAs($admin)->get("/admin/periode/{$period->id}/biaya/{$program->id}")
+            ->assertSee('tab=tidak', false);
     }
 
-    public function test_matrix_validates_numbers_and_ignores_unknown_programs(): void
+    public function test_numbers_are_validated_and_unknown_programs_are_not_found(): void
     {
         $admin = $this->makeUser('admin');
         $program = $this->program();
         $period = $this->periodNamed('PMB Validasi', 2026, 'draft');
 
-        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya", $this->payload($program, ['quota' => '-1']))
-            ->assertSessionHasErrors("programs.{$program->id}.quota");
+        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya/{$program->id}", $this->payload(['quota' => '-1']))
+            ->assertSessionHasErrors('quota');
+        $this->actingAs($admin)->get("/admin/periode/{$period->id}/biaya/999999")->assertNotFound();
+        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya/999999", $this->payload())->assertNotFound();
 
-        $payload = $this->payload($program);
-        $payload['programs'][999999] = $payload['programs'][$program->id];
-        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya", $payload)->assertSessionHasNoErrors();
-
-        $this->assertSame(1, PeriodProgram::where('period_id', $period->id)->count());
+        $this->assertSame(0, PeriodProgram::where('period_id', $period->id)->count());
     }
 
-    public function test_archived_period_matrix_is_read_only(): void
+    public function test_archived_period_pricing_is_read_only(): void
     {
         $admin = $this->makeUser('admin');
         $program = $this->program();
         $period = $this->periodNamed('PMB Arsip', 2025, 'archived');
         $this->terms($period, $program, ['registration_fee' => 250000]);
 
-        $this->actingAs($admin)->get("/admin/periode/{$period->id}/biaya")->assertOk()->assertSee('hanya baca');
+        $this->actingAs($admin)->get("/admin/periode/{$period->id}/biaya")->assertOk()->assertSee('hanya baca')->assertDontSee('Salin dari periode lain');
+        $this->actingAs($admin)->get("/admin/periode/{$period->id}/biaya/{$program->id}")->assertOk()->assertSee('hanya baca')->assertDontSee('Simpan perubahan');
 
-        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya", $this->payload($program))
+        $this->actingAs($admin)->put("/admin/periode/{$period->id}/biaya/{$program->id}", $this->payload())
             ->assertSessionHas('error');
         $this->assertSame(250000, (int) PeriodProgram::where('period_id', $period->id)->value('registration_fee'));
 
@@ -449,7 +519,7 @@ class PeriodProgramPricingTest extends TestCase
             ->assertSessionMissing('success');
     }
 
-    public function test_matrix_counts_registrants_whose_bill_would_change(): void
+    public function test_pages_count_registrants_whose_bill_would_change(): void
     {
         $program = $this->program();
         $period = $this->periodNamed('PMB Terdampak', 2026);
@@ -466,6 +536,11 @@ class PeriodProgramPricingTest extends TestCase
             ->assertViewHas('registrants', [Campus::defaultId() => [$program->id => ['billed' => 3, 'unpaid' => 1]]])
             ->assertSee('3 pendaftar')
             ->assertSee('Tagihan 3 pendaftar yang sudah ada');
+
+        $this->get("/admin/periode/{$period->id}/biaya/{$program->id}")
+            ->assertOk()
+            ->assertViewHas('impact', ['billed' => 3, 'unpaid' => 1])
+            ->assertSee('juga dipakai 3 pendaftar');
     }
 
     // ── Penyiapan matriks ────────────────────────────────────────────────

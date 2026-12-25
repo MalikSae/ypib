@@ -56,6 +56,7 @@ JANGAN PERNAH pakai `<x-app-layout>` (itu layout Breeze default untuk user biasa
   - Badge status yang bisa diklik di tabel tetap `<x-badge-status>`, bukan toggle.
 - `<x-tab-list>` + `<x-tab>` — tab untuk berpindah tampilan dalam satu halaman (misal Rekap, Riwayat, dan Detail di Komisi). Gaya garis bawah: aktif `border-primary-600 text-primary-700`, tidak aktif netral. Pola ARIA tabs lengkap (panah kiri/kanan, Home, End). Wadah induk memegang state Alpine `tab`; panel ber-`id="tab-{name}"`, `role="tabpanel"`, `x-show`, dan `x-cloak` untuk panel yang awalnya tersembunyi. Contoh lengkap ada di komentar `components/tab-list.blade.php`.
   - Bedanya dengan `<x-filter-tab>`: filter tab menyaring isi daftar yang sama (tampil timbul/tertekan), view tab mengganti bagian halaman (tampil garis bawah). JANGAN tukar keduanya.
+  - Bila tiap tab adalah halaman sendiri dengan URL berbeda (misal kampus di Biaya & Kuota), pakai tautan bergaya garis bawah yang sama dengan `aria-current="page"` di dalam `<div role="group">`, bukan `<nav aria-label>` (selektor itu milik gaya pagination).
 
 **Belum ada component-nya** (kalau perlu, tulis manual dengan Tailwind mengikuti token warna `neutral-*`/`primary-*`/`error-*` yang sudah ditentukan, JANGAN pakai `gray-*`/`blue-*` Tailwind default):
 - Alert/toast/notification (di admin, flash message sudah ditangani otomatis oleh `layouts/admin.blade.php` sendiri — cukup pakai session flash biasa dari controller, JANGAN bikin banner manual di tiap halaman)
@@ -75,7 +76,7 @@ Pagination pakai bawaan Laravel (`{{ $items->links() }}`). Di daftar Livewire pa
 - Saat memuat: daftar meredup (`wire:loading.class="opacity-60"`), tombol yang ditekan nonaktif (`wire:loading.attr="disabled" wire:target="..."`). Tanpa ikon berputar.
 - "Hapus filter" pakai `<x-button color="neutral" variant="ghost" size="sm">`, hanya muncul bila ada filter aktif. Tab status tidak ikut direset.
 - Alpine dimuat oleh Livewire (`@livewireScripts` di layout). JANGAN tambah Alpine dari CDN di layout yang memuat Livewire.
-- Sudah memakai pola ini: Kelola Prospek, Event dan Kampanye, Data Afiliasi, Data Pendaftar, Arsip Pendaftar, tab Detail di Komisi, Program Studi, Bank Soal, Akun Staf (komponen di `app/Livewire/Admin/`), dan riwayat interview di dashboard Panitia (`app/Livewire/Panitia/`, layout `layouts.panitia` juga memuat Livewire). Halaman daftar baru WAJIB ikut pola ini.
+- Sudah memakai pola ini: Kelola Prospek, Event dan Kampanye, Data Afiliasi, Data Pendaftar, Arsip Pendaftar, tab Detail di Komisi, Program Studi, Bank Soal, Akun Staf, Biaya & Kuota (komponen di `app/Livewire/Admin/`), dan riwayat interview di dashboard Panitia (`app/Livewire/Panitia/`, layout `layouts.panitia` juga memuat Livewire). Halaman daftar baru WAJIB ikut pola ini.
 
 **Pola halaman List/Index** (acuan: `admin/facilities/index.blade.php`):
 Page header flex justify-between (judul kiri `text-xl font-bold text-neutral-900` + deskripsi `text-sm text-neutral-400`, tombol aksi kanan `<x-button>`). Tabel: `bg-white rounded-lg border border-neutral-200`, header `bg-neutral-50 text-xs font-semibold uppercase tracking-wide text-neutral-500`, body `divide-y divide-neutral-100`.

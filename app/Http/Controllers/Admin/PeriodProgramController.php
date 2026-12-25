@@ -3,15 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Livewire\Admin\PeriodPricingList;
 use App\Models\Campus;
 use App\Models\PeriodProgram;
 use App\Models\PmbPeriod;
 use App\Models\Program;
-use App\Models\Registration;
-use App\Models\Scopes\CampusScope;
+use App\Support\FeeImpact;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
@@ -23,36 +23,54 @@ class PeriodProgramController extends Controller
 {
     private const MAX_FEE_DETAILS = 20;
 
-    public function edit(Request $request, int $id)
+    /** Ringkasan semua prodi pada satu kampus. */
+    public function index(Request $request, int $id)
     {
         $period = PmbPeriod::findOrFail($id);
-
-        $campuses = Campus::orderByDesc('is_default')->orderBy('name')->get();
-        $campus = $campuses->firstWhere('id', (int) $request->query('campus')) ?? $campuses->firstWhere('is_default', true);
-
-        $programs = Program::with('faculty')->orderBy('name')->get();
-        Program::preloadTerms($programs, $period, $campus);
-
-        $otherPeriods = PmbPeriod::where('id', '!=', $period->id)
-            ->orderByDesc('open_date')->orderByDesc('id')->get();
-
-        $registrants = $this->registrantCounts($period);
+        $campuses = $this->campuses();
 
         return view('admin.periods.pricing', [
-            'registrants'  => $registrants,
             'period'       => $period,
-            'campus'       => $campus,
+            'campus'       => $this->selectedCampus($request, $campuses),
             'campuses'     => $campuses,
-            'programs'     => $programs,
-            'otherPeriods' => $otherPeriods,
+            'registrants'  => FeeImpact::counts($period),
+            'otherPeriods' => PmbPeriod::where('id', '!=', $period->id)->orderByDesc('open_date')->orderByDesc('id')->get(),
             'readOnly'     => $period->isArchived(),
-            'maxDetails'   => self::MAX_FEE_DETAILS,
         ]);
     }
 
-    public function update(Request $request, int $id)
+    /** Form satu prodi di satu kampus. */
+    public function edit(Request $request, int $id, int $programId)
     {
         $period = PmbPeriod::findOrFail($id);
+        $campus = $this->selectedCampus($request, $this->campuses());
+
+        $programs = Program::with('faculty')->orderBy('name')->get();
+        Program::preloadTerms($programs, $period, $campus);
+        $program = $programs->find($programId) ?? abort(404);
+
+        // Rincian prodi lain pada periode dan kampus yang sama, untuk "Salin rincian dari prodi lain".
+        $sources = $programs->except($program->id)
+            ->map(fn (Program $other) => ['id' => $other->id, 'name' => $other->name, 'items' => $other->termsFor($period, $campus)->re_registration_fee_details ?? []])
+            ->filter(fn (array $source) => $source['items'] !== [])
+            ->values();
+
+        return view('admin.periods.pricing-form', [
+            'period'     => $period,
+            'campus'     => $campus,
+            'program'    => $program,
+            'terms'      => $program->termsFor($period, $campus),
+            'sources'    => $sources,
+            'impact'     => FeeImpact::counts($period)[$campus->id][$program->id] ?? FeeImpact::NONE,
+            'readOnly'   => $period->isArchived(),
+            'maxDetails' => self::MAX_FEE_DETAILS,
+        ]);
+    }
+
+    public function update(Request $request, int $id, int $programId)
+    {
+        $period = PmbPeriod::findOrFail($id);
+        $program = Program::findOrFail($programId);
 
         if ($period->isArchived()) {
             return redirect()->route('admin.periods.pricing', $period->id)
@@ -60,75 +78,68 @@ class PeriodProgramController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'campus_id'                                  => 'nullable|integer|exists:campuses,id',
-            'programs'                                   => 'required|array|min:1',
-            'programs.*.quota'                           => 'required|integer|min:0|max:100000',
-            'programs.*.registration_fee'                => 'required|integer|min:0|max:2000000000',
-            'programs.*.re_registration_minimum_payment' => 'required|integer|min:0|max:2000000000',
-            'programs.*.referral_reward_amount'          => 'required|integer|min:0|max:2000000000',
-            'programs.*.re_registration_reward_amount'   => 'required|integer|min:0|max:2000000000',
-            'programs.*.fee_names'                       => 'nullable|array|max:' . self::MAX_FEE_DETAILS,
+            'campus_id'                       => 'required|integer|exists:campuses,id',
+            'is_offered'                      => 'nullable|boolean',
+            'quota'                           => 'required|integer|min:0|max:100000',
+            'registration_fee'                => 'required|integer|min:0|max:2000000000',
+            're_registration_minimum_payment' => 'required|integer|min:0|max:2000000000',
+            'referral_reward_amount'          => 'required|integer|min:0|max:2000000000',
+            're_registration_reward_amount'   => 'required|integer|min:0|max:2000000000',
             // Nama dan nominal berpasangan; baris yang kosong keduanya diabaikan.
-            'programs.*.fee_names.*'                     => 'nullable|required_with:programs.*.fee_amounts.*|string|max:255',
-            'programs.*.fee_amounts'                     => 'nullable|array|max:' . self::MAX_FEE_DETAILS,
-            'programs.*.fee_amounts.*'                   => 'nullable|required_with:programs.*.fee_names.*|string|max:20',
+            'fee_names'                       => 'nullable|array|max:' . self::MAX_FEE_DETAILS,
+            'fee_names.*'                     => 'nullable|required_with:fee_amounts.*|string|max:255',
+            'fee_amounts'                     => 'nullable|array|max:' . self::MAX_FEE_DETAILS,
+            'fee_amounts.*'                   => 'nullable|required_with:fee_names.*|string|max:20',
         ], [
-            'programs.*.fee_names.max'               => 'Rincian biaya maksimal :max komponen.',
-            'programs.*.fee_names.*.required_with'   => 'Baris :second-position: nama rincian belum diisi.',
-            'programs.*.fee_names.*.max'             => 'Baris :second-position: nama rincian maksimal :max karakter.',
-            'programs.*.fee_amounts.max'             => 'Rincian biaya maksimal :max komponen.',
-            'programs.*.fee_amounts.*.required_with' => 'Baris :second-position: nominal belum diisi. Isi 0 bila gratis.',
-            'programs.*.fee_amounts.*.max'           => 'Baris :second-position: nominal terlalu panjang.',
+            'fee_names.max'               => 'Rincian biaya maksimal :max komponen.',
+            'fee_names.*.required_with'   => 'Baris :position: nama rincian belum diisi.',
+            'fee_names.*.max'             => 'Baris :position: nama rincian maksimal :max karakter.',
+            'fee_amounts.max'             => 'Rincian biaya maksimal :max komponen.',
+            'fee_amounts.*.required_with' => 'Baris :position: nominal belum diisi. Isi 0 bila gratis.',
+            'fee_amounts.*.max'           => 'Baris :position: nominal terlalu panjang.',
         ], [
-            'programs.*.quota'                           => 'Kuota',
-            'programs.*.registration_fee'                => 'Biaya pendaftaran',
-            'programs.*.re_registration_minimum_payment' => 'Minimal DP daftar ulang',
-            'programs.*.referral_reward_amount'          => 'Komisi pendaftaran',
-            'programs.*.re_registration_reward_amount'   => 'Komisi daftar ulang',
+            'quota'                           => 'Kuota',
+            'registration_fee'                => 'Biaya pendaftaran',
+            're_registration_minimum_payment' => 'Minimal DP',
+            'referral_reward_amount'          => 'Komisi pendaftaran',
+            're_registration_reward_amount'   => 'Komisi daftar ulang',
         ]);
 
         if ($validator->fails()) {
             return back()->withErrors($validator)->withInput()
-                ->with('error', $this->rejectedMessage($validator->errors()->keys()));
+                ->with('error', 'Belum ada perubahan yang disimpan. Periksa isian yang ditandai merah.');
         }
 
-        $input = $request->input('programs');
-        $knownIds = Program::whereIn('id', array_map('intval', array_keys($input)))->pluck('id')->all();
+        $data = $validator->validated();
+        $campus = Campus::findOrFail($data['campus_id']);
+        [$details, $total] = $this->feeDetails($data['fee_names'] ?? [], $data['fee_amounts'] ?? []);
+        $offered = !empty($data['is_offered']);
 
-        // Tanpa campus_id: kampus bawaan (kompatibel dengan klien lama).
-        $campus = Campus::findOrFail(Campus::idOf($request->input('campus_id')));
-
-        DB::transaction(function () use ($period, $input, $knownIds, $campus) {
-            foreach ($knownIds as $programId) {
-                $row = $input[$programId];
-
-                [$details, $total] = $this->feeDetails($row['fee_names'] ?? [], $row['fee_amounts'] ?? []);
-
-                PeriodProgram::updateOrCreate(
-                    ['period_id' => $period->id, 'program_id' => $programId, 'campus_id' => $campus->id],
-                    [
-                        'is_offered'                      => !empty($row['is_offered']),
-                        'quota'                           => (int) $row['quota'],
-                        'registration_fee'                => (int) $row['registration_fee'],
-                        're_registration_fee'             => $total,
-                        're_registration_fee_details'     => $details,
-                        're_registration_minimum_payment' => (int) $row['re_registration_minimum_payment'],
-                        'referral_reward_amount'          => (int) $row['referral_reward_amount'],
-                        're_registration_reward_amount'   => (int) $row['re_registration_reward_amount'],
-                    ]
-                );
-            }
-        });
+        PeriodProgram::updateOrCreate(
+            ['period_id' => $period->id, 'program_id' => $program->id, 'campus_id' => $campus->id],
+            [
+                'is_offered'                      => $offered,
+                'quota'                           => (int) $data['quota'],
+                'registration_fee'                => (int) $data['registration_fee'],
+                're_registration_fee'             => $total,
+                're_registration_fee_details'     => $details,
+                're_registration_minimum_payment' => (int) $data['re_registration_minimum_payment'],
+                'referral_reward_amount'          => (int) $data['referral_reward_amount'],
+                're_registration_reward_amount'   => (int) $data['re_registration_reward_amount'],
+            ]
+        );
 
         Log::info('PMB period pricing updated', [
-            'period_id' => $period->id,
-            'campus_id' => $campus->id,
-            'programs'  => count($knownIds),
-            'by_user'   => Auth::id(),
+            'period_id'  => $period->id,
+            'campus_id'  => $campus->id,
+            'program_id' => $program->id,
+            'by_user'    => Auth::id(),
         ]);
 
-        return redirect()->route('admin.periods.pricing', ['id' => $period->id, 'campus' => $campus->id])
-            ->with('success', 'Biaya, kuota, dan komisi periode "' . $period->name . '" (' . $campus->name . ') disimpan.');
+        // Kembali ke tab tempat prodi ini berada.
+        return redirect()->route('admin.periods.pricing', array_filter([
+            'id' => $period->id, 'campus' => $campus->id, 'tab' => $offered ? null : PeriodPricingList::TAB_NOT_OFFERED,
+        ]))->with('success', "Biaya {$program->name} ({$campus->name}) disimpan.");
     }
 
     public function copy(Request $request, int $id)
@@ -164,49 +175,18 @@ class PeriodProgramController extends Controller
             'by_user'   => Auth::id(),
         ]);
 
-        return $back->with('success', "Nilai {$copied} prodi ({$scope}) disalin dari \"{$source->name}\". Periksa lalu simpan bila ada penyesuaian.");
+        return $back->with('success', "Nilai {$copied} prodi ({$scope}) disalin dari \"{$source->name}\". Periksa kembali nilainya.");
     }
 
-    /**
-     * Pendaftar yang tagihannya ikut berubah bila biaya periode ini diubah, per kampus lalu per prodi.
-     * `billed`: semua selain yang ditolak (daftar ulang selesai pun bisa masih punya sisa tagihan).
-     * `unpaid`: yang belum membayar biaya pendaftaran.
-     *
-     * @return array<int, array<int, array{billed: int, unpaid: int}>>
-     */
-    private function registrantCounts(PmbPeriod $period): array
+    /** Kampus bawaan lebih dulu. */
+    private function campuses(): Collection
     {
-        $counts = [];
-
-        Registration::withoutGlobalScope(CampusScope::class)
-            ->where('period_id', $period->id)
-            ->whereNotNull('first_choice_program_id')
-            ->where('status', '!=', 'ditolak')
-            ->selectRaw('campus_id, first_choice_program_id, status, count(*) as total')
-            ->groupBy('campus_id', 'first_choice_program_id', 'status')
-            ->toBase()->get()
-            ->each(function ($row) use (&$counts) {
-                $entry = &$counts[Campus::idOf($row->campus_id)][$row->first_choice_program_id];
-                $entry ??= ['billed' => 0, 'unpaid' => 0];
-                $entry['billed'] += (int) $row->total;
-                $entry['unpaid'] += $row->status === 'menunggu_pembayaran' ? (int) $row->total : 0;
-            });
-
-        return $counts;
+        return Campus::orderByDesc('is_default')->orderBy('name')->get();
     }
 
-    /**
-     * Pesan di atas halaman saat simpanan ditolak: menyebut prodinya, karena form ini panjang.
-     *
-     * @param array<int, string> $errorKeys
-     */
-    private function rejectedMessage(array $errorKeys): string
+    private function selectedCampus(Request $request, Collection $campuses): Campus
     {
-        $ids = collect($errorKeys)->map(fn ($key) => (int) (explode('.', $key)[1] ?? 0))->unique();
-        $names = Program::whereIn('id', $ids)->orderBy('name')->pluck('name');
-
-        return 'Belum ada perubahan yang disimpan. '
-            . ($names->isEmpty() ? 'Muat ulang halaman lalu coba lagi.' : 'Periksa isian pada: ' . $names->implode(', ') . '.');
+        return $campuses->find((int) $request->query('campus')) ?? $campuses->firstWhere('is_default', true);
     }
 
     /**

@@ -145,7 +145,7 @@ class MoneyFormatTest extends TestCase
     {
         [$period, $program] = $this->programWithTerms();
 
-        $html = $this->actingAs($this->makeUser('admin'))->get("/admin/periode/{$period->id}/biaya")->assertOk()->getContent();
+        $html = $this->actingAs($this->makeUser('admin'))->get("/admin/periode/{$period->id}/biaya/{$program->id}")->assertOk()->getContent();
 
         // Tampilan: titik ribuan pada kolom yang terlihat.
         // Rincian biaya daftar ulang dirender Alpine (x-for), jadi diverifikasi di browser, bukan di HTML server.
@@ -159,29 +159,27 @@ class MoneyFormatTest extends TestCase
             'referral_reward_amount' => '50000', 're_registration_reward_amount' => '1123000',
         ] as $field => $raw) {
             $this->assertMatchesRegularExpression(
-                '/<input type="hidden" name="programs\[' . $program->id . '\]\[' . $field . '\]" value="' . $raw . '"/',
+                '/<input type="hidden" name="' . $field . '" value="' . $raw . '"/',
                 $html,
                 "{$field} harus dikirim sebagai {$raw}"
             );
         }
 
         // Kuota bukan nominal: tetap angka biasa.
-        $this->assertMatchesRegularExpression('/type="number"[^>]*name="programs\[' . $program->id . '\]\[quota\]"/', $html);
+        $this->assertMatchesRegularExpression('/type="number"[^>]*name="quota"/', $html);
     }
 
     public function test_pricing_details_accept_amounts_typed_with_dots(): void
     {
         [$period, $program] = $this->programWithTerms();
 
-        $this->actingAs($this->makeUser('admin'))->put("/admin/periode/{$period->id}/biaya", [
+        $this->actingAs($this->makeUser('admin'))->put("/admin/periode/{$period->id}/biaya/{$program->id}", [
             'campus_id' => Campus::defaultId(),
-            'programs' => [$program->id => [
-                'is_offered' => 1, 'quota' => 100, 'registration_fee' => '2500000',
-                're_registration_minimum_payment' => '3000000', 'referral_reward_amount' => '75000',
-                're_registration_reward_amount' => '1250000',
-                'fee_names' => ['Uang Pangkal', 'SPP Semester 1'],
-                'fee_amounts' => ['6.500.000', '1.500.000'],
-            ]],
+            'is_offered' => 1, 'quota' => 100, 'registration_fee' => '2500000',
+            're_registration_minimum_payment' => '3000000', 'referral_reward_amount' => '75000',
+            're_registration_reward_amount' => '1250000',
+            'fee_names' => ['Uang Pangkal', 'SPP Semester 1'],
+            'fee_amounts' => ['6.500.000', '1.500.000'],
         ])->assertSessionHasNoErrors();
 
         $row = PeriodProgram::where('program_id', $program->id)->where('campus_id', Campus::defaultId())->first();

@@ -139,8 +139,9 @@ Route::prefix('admin')
 
             // Biaya, kuota, dan komisi per prodi pada periode ini (K6).
             $p = \App\Http\Controllers\Admin\PeriodProgramController::class;
-            Route::get('/{id}/biaya', [$p, 'edit'])->whereNumber('id')->name('pricing');
-            Route::put('/{id}/biaya', [$p, 'update'])->whereNumber('id')->name('pricing.update');
+            Route::get('/{id}/biaya', [$p, 'index'])->whereNumber('id')->name('pricing');
+            Route::get('/{id}/biaya/{programId}', [$p, 'edit'])->whereNumber(['id', 'programId'])->name('pricing.edit');
+            Route::put('/{id}/biaya/{programId}', [$p, 'update'])->whereNumber(['id', 'programId'])->name('pricing.update');
             Route::post('/{id}/biaya/salin', [$p, 'copy'])->whereNumber('id')->name('pricing.copy');
         });
 
